@@ -1,0 +1,111 @@
+import { useRef, useState } from "react"
+import { useForm } from "@inertiajs/react"
+import { FileText, UploadCloud, X } from "lucide-react"
+import { Button } from "@/components/ui"
+
+export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const [localError, setLocalError] = useState<string>()
+  const form = useForm<{ pdf: File | null }>({ pdf: null })
+
+  const serverError = Array.isArray(form.errors.pdf) ? form.errors.pdf[0] : form.errors.pdf
+  const error = localError ?? serverError
+  const file = form.data.pdf
+  const outOfUploads = uploadsLeft === 0
+
+  const pick = (picked?: File) => {
+    form.clearErrors()
+    setLocalError(undefined)
+    if (!picked) return
+    if (picked.type !== "application/pdf" && !picked.name.toLowerCase().endsWith(".pdf")) {
+      setLocalError("Only PDF files work for now.")
+      return
+    }
+    form.setData("pdf", picked)
+  }
+
+  const clear = () => {
+    form.reset()
+    form.clearErrors()
+    setLocalError(undefined)
+    if (input.current) input.current.value = ""
+  }
+
+  const submit = () => {
+    if (file) form.post("/decks", { forceFormData: true })
+  }
+
+  const size = file
+    ? file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1024 / 1024).toFixed(1)} MB`
+    : ""
+
+  return (
+    <div>
+      <input ref={input} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+
+      {!file ? (
+        <button
+          type="button"
+          disabled={outOfUploads}
+          onClick={() => input.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); pick(e.dataTransfer.files[0]) }}
+          className={`group w-full rounded-3xl border-2 border-dashed px-6 py-14 text-center transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+            dragging
+              ? "scale-[1.01] border-stone-900 bg-marker-soft"
+              : "border-stone-300 bg-white hover:border-stone-900"
+          }`}
+        >
+          <span className={`mx-auto grid size-16 place-items-center rounded-2xl transition-all ${
+            dragging ? "bg-marker text-stone-900" : "bg-stone-100 text-stone-700 group-hover:-translate-y-1 group-hover:bg-marker group-hover:text-stone-900"
+          }`}>
+            <UploadCloud className="size-8" />
+          </span>
+          <p className="mt-5 text-lg font-semibold text-stone-900">
+            {dragging ? "Drop it here" : "Drop your PDF here"}
+          </p>
+          <p className="mt-1 text-sm text-stone-500">
+            or <span className="font-semibold text-stone-900 underline decoration-marker decoration-4 underline-offset-2">browse your files</span>
+          </p>
+          <p className="mt-4 text-xs text-stone-400">Lecture slides, notes or handouts · text PDFs only</p>
+        </button>
+      ) : (
+        <div className="rounded-3xl bg-white p-5 ring-1 ring-stone-200">
+          <div className="flex items-center gap-4">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-red-50 text-red-500">
+              <FileText className="size-6" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-semibold text-stone-900">{file.name}</p>
+              <p className="text-sm text-stone-400">{size} · PDF</p>
+            </div>
+            {!form.processing && (
+              <button onClick={clear} aria-label="Remove file" className="rounded-xl p-2 text-stone-400 transition hover:bg-stone-100 hover:text-stone-900">
+                <X className="size-5" />
+              </button>
+            )}
+          </div>
+          {form.processing && (
+            <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-stone-100">
+              <div className="h-full rounded-full bg-stone-900 transition-all" style={{ width: `${form.progress?.percentage ?? 15}%` }} />
+            </div>
+          )}
+          <div className="mt-5 flex justify-end">
+            <Button size="lg" onClick={submit} disabled={form.processing || outOfUploads}>
+              {form.processing ? "Reading your PDF…" : "Make flashcards"}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-3 flex items-center justify-between gap-4 text-sm">
+        <span className="text-red-600">{error}</span>
+        <span className="shrink-0 text-stone-400">
+          {outOfUploads ? "No uploads left today" : `${uploadsLeft} upload${uploadsLeft === 1 ? "" : "s"} left today`}
+        </span>
+      </div>
+    </div>
+  )
+}

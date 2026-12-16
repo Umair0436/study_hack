@@ -1,0 +1,77 @@
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react"
+import { Link } from "@inertiajs/react"
+import { Layers } from "lucide-react"
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: "primary" | "secondary" | "ghost" | "danger"
+  size?: "md" | "lg"
+}
+
+export function Button({ variant = "primary", size = "md", className = "", ...props }: ButtonProps) {
+  const styles = {
+    primary: "bg-brand-600 text-white hover:bg-black",
+    secondary: "bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50 hover:ring-stone-300",
+    ghost: "text-stone-600 hover:text-stone-900 hover:bg-stone-100",
+    danger: "text-stone-400 hover:text-red-600 hover:bg-red-50",
+  }[variant]
+  const sizes = { md: "px-4 py-2 text-sm", lg: "px-5 py-2.5 text-sm" }[size]
+
+  return (
+    <button
+      {...props}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none ${styles} ${sizes} ${className}`}
+    />
+  )
+}
+
+export function Field({ label, error: rawError, ...input }: {
+  label: string
+  error?: string | string[]
+} & InputHTMLAttributes<HTMLInputElement>) {
+  const error = Array.isArray(rawError) ? rawError[0] : rawError
+
+  return (
+    <label className="block">
+      <span className="block text-sm font-medium text-stone-700 mb-1.5">{label}</span>
+      <input
+        {...input}
+        className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm placeholder:text-stone-400 transition-shadow focus:ring-4 ${
+          error
+            ? "border-red-300 focus:border-red-500 focus:ring-red-100"
+            : "border-stone-200 focus:border-brand-500 focus:ring-brand-100"
+        }`}
+      />
+      {error && <span className="block text-xs text-red-600 mt-1.5">{error}</span>}
+    </label>
+  )
+}
+
+export function ErrorText({ children }: { children?: ReactNode }) {
+  if (!children) return null
+  return <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{children}</p>
+}
+
+export function Logo({ light = false }: { light?: boolean }) {
+  return (
+    <Link href="/" className="inline-flex items-center gap-2.5">
+      <span className={`grid size-8 place-items-center rounded-xl bg-marker text-stone-900 ${light ? "" : "ring-1 ring-stone-900/10"}`}>
+        <Layers className="size-4.5" strokeWidth={2.25} />
+      </span>
+      <span className={`text-base font-bold tracking-tight ${light ? "text-white" : "text-stone-900"}`}>StudyDrop</span>
+    </Link>
+  )
+}
+
+/** A soft colour for each deck, so decks are easy to tell apart. */
+const DECK_COLOURS = [
+  { bg: "bg-orange-100", text: "text-orange-700", solid: "bg-orange-400" },
+  { bg: "bg-sky-100", text: "text-sky-700", solid: "bg-sky-500" },
+  { bg: "bg-emerald-100", text: "text-emerald-700", solid: "bg-emerald-500" },
+  { bg: "bg-amber-100", text: "text-amber-700", solid: "bg-amber-500" },
+  { bg: "bg-rose-100", text: "text-rose-700", solid: "bg-rose-500" },
+  { bg: "bg-lime-100", text: "text-lime-700", solid: "bg-lime-500" },
+]
+
+export function deckColour(id: number) {
+  return DECK_COLOURS[id % DECK_COLOURS.length]
+}
