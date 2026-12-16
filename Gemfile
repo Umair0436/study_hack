@@ -15,11 +15,6 @@ gem "bcrypt", "~> 3.1.7"
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem "tzinfo-data", platforms: %i[ windows jruby ]
 
-# Use the database-backed adapters for Rails.cache, Active Job, and Action Cable
-gem "solid_cache"
-gem "solid_queue"
-gem "solid_cable"
-
 # Reduces boot times through caching; required in config/boot.rb
 gem "bootsnap", require: false
 
@@ -63,4 +58,4 @@ gem "vite_rails", ">= 3.11"
 
 gem "pdf-reader", ">= 2.16"
 
-gem "dotenv", ">= 3.2", groups: [:development, :test]
+gem "dotenv", ">= 3.2", groups: [ :development, :test ]

@@ -72,33 +72,10 @@ test:
 # the values provided in this file. Alternatively, you can specify a connection
 # URL environment variable explicitly:
 #
-#   production:
-#     url: <%= ENV["MY_APP_DATABASE_URL"] %>
-#
-# Connection URLs for non-primary databases can also be configured using
-# environment variables. The variable name is formed by concatenating the
-# connection name with `_DATABASE_URL`. For example:
-#
-#   CACHE_DATABASE_URL="postgres://cacheuser:cachepass@localhost/cachedatabase"
-#
-# Read https://guides.rubyonrails.org/configuring.html#configuring-a-database
-# for a full overview on how database connection configuration can be specified.
-#
+#   # Production uses one database, given by DATABASE_URL (a Neon Postgres link on Render).
+# Neon's pooled connection can't hold prepared statements or advisory locks.
 production:
-  primary: &primary_production
-    <<: *default
-    database: studydrop_production
-    username: studydrop
-    password: <%= ENV["STUDYDROP_DATABASE_PASSWORD"] %>
-  cache:
-    <<: *primary_production
-    database: studydrop_production_cache
-    migrations_paths: db/cache_migrate
-  queue:
-    <<: *primary_production
-    database: studydrop_production_queue
-    migrations_paths: db/queue_migrate
-  cable:
-    <<: *primary_production
-    database: studydrop_production_cable
-    migrations_paths: db/cable_migrate
+  <<: *default
+  url: <%= ENV["DATABASE_URL"] %>
+  prepared_statements: false
+  advisory_locks: false

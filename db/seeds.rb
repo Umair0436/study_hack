@@ -8,8 +8,10 @@
 #     MovieGenre.find_or_create_by!(name: genre_name)
 #   end
 
-# Demo account for local development only.
-User.find_or_create_by!(email_address: "demo@studydrop.test") do |user|
-  user.name = "Demo Student"
-  user.password = "flashcards-demo-42"
+# Demo account for local development only. Never created in production.
+if Rails.env.development?
+  User.find_or_create_by!(email_address: "demo@studydrop.test") do |user|
+    user.name = "Demo Student"
+    user.password = "flashcards-demo-42"
+  end
 end
