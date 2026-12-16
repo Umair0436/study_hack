@@ -1,0 +1,13 @@
+biology:
+  user: one
+  title: Biology notes
+  status: ready
+  page_count: 2
+  source_text: Photosynthesis happens in the chloroplasts.
+
+other_users:
+  user: two
+  title: Someone else's deck
+  status: ready
+  page_count: 1
+  source_text: Private notes.
