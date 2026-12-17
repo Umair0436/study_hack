@@ -1,11 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { Link, router, usePage } from "@inertiajs/react"
-import { CheckCircle2, Loader2, LogOut, Menu, Plus, X } from "lucide-react"
+import { Link, usePage } from "@inertiajs/react"
+import { CheckCircle2, Loader2, Menu, Plus, X } from "lucide-react"
 import { Logo, deckColour } from "@/components/ui"
+import { ProfileMenu } from "@/components/ProfileMenu"
 import type { SharedProps } from "@/types"
 
-export function AppLayout({ children, activeDeckId }: { children: ReactNode; activeDeckId?: number }) {
-  const { current_user, decks, flash } = usePage<SharedProps>().props
+/** `wide` lets a page use the full width and centre its own parts (the home page does). */
+export function AppLayout({ children, activeDeckId, wide = false }: { children: ReactNode; activeDeckId?: number; wide?: boolean }) {
+  const { decks, flash, current_user } = usePage<SharedProps>().props
+  const firstName = current_user?.name.split(" ")[0]
   const [menuOpen, setMenuOpen] = useState(false)
   const [notice, setNotice] = useState(flash.notice)
 
@@ -16,7 +19,6 @@ export function AppLayout({ children, activeDeckId }: { children: ReactNode; act
     return () => clearTimeout(timer)
   }, [flash.notice])
 
-  const initials = (current_user?.name ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()
 
   const sidebar = (
     <nav className="flex h-full flex-col p-4">
@@ -32,7 +34,7 @@ export function AppLayout({ children, activeDeckId }: { children: ReactNode; act
 
       <p className="px-2 pt-8 pb-2 text-xs font-semibold uppercase tracking-wider text-stone-400">Your decks</p>
       <div className="-mx-1 flex-1 space-y-0.5 overflow-y-auto px-1">
-        {decks.length === 0 && <p className="px-2 text-sm text-stone-400">Upload a PDF to make your first deck.</p>}
+        {decks.length === 0 && <p className="px-2 text-sm text-stone-400">Upload your notes to make your first deck.</p>}
         {decks.map((deck) => {
           const colour = deckColour(deck.id)
           const active = deck.id === activeDeckId
@@ -58,35 +60,22 @@ export function AppLayout({ children, activeDeckId }: { children: ReactNode; act
         })}
       </div>
 
-      <div className="mt-3 flex items-center gap-3 rounded-xl bg-white p-2.5 ring-1 ring-stone-200">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-marker text-xs font-bold text-stone-900">
-          {initials}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{current_user?.name}</p>
-          <p className="truncate text-xs text-stone-400">{current_user?.email_address}</p>
-        </div>
-        <button
-          onClick={() => router.delete("/session")}
-          className="rounded-lg p-1.5 text-stone-400 transition hover:bg-stone-100 hover:text-stone-900"
-          aria-label="Log out"
-          title="Log out"
-        >
-          <LogOut className="size-4" />
-        </button>
-      </div>
     </nav>
   )
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[272px_1fr]">
-      <aside className="sticky top-0 hidden h-screen border-r border-stone-200/70 bg-stone-100/60 md:block">{sidebar}</aside>
+    <div className="min-h-screen">
+      {/* Pinned to the left: it never scrolls with the page. */}
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[272px] border-r border-stone-200/70 bg-stone-100/80 backdrop-blur md:block">{sidebar}</aside>
 
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-stone-200/70 bg-white/80 px-4 py-3 backdrop-blur md:hidden">
         <Logo />
-        <button onClick={() => setMenuOpen(true)} aria-label="Open menu" className="rounded-lg p-2 hover:bg-stone-100">
-          <Menu className="size-5" />
-        </button>
+        <div className="flex items-center gap-2">
+          <ProfileMenu />
+          <button onClick={() => setMenuOpen(true)} aria-label="Open menu" className="rounded-lg p-2 hover:bg-stone-100">
+            <Menu className="size-5" />
+          </button>
+        </div>
       </header>
 
       {menuOpen && (
@@ -101,9 +90,17 @@ export function AppLayout({ children, activeDeckId }: { children: ReactNode; act
         </div>
       )}
 
-      <main className="px-5 py-8 md:px-12 md:py-12">
-        <div className="mx-auto max-w-4xl animate-fade-up">{children}</div>
-      </main>
+      <div className="md:pl-[272px]">
+        {/* Top bar that stays put while the page scrolls (desktop). */}
+        <header className="sticky top-0 z-10 hidden items-center justify-between border-b border-stone-200/60 bg-paper/80 px-12 py-4 backdrop-blur md:flex">
+          <p className="text-xl font-bold tracking-tight text-stone-900">{firstName && <>Hi {firstName} 👋</>}</p>
+          <ProfileMenu />
+        </header>
+
+        <main className="px-5 py-8 md:px-12 md:pt-8 md:pb-12">
+          <div className={`animate-fade-up ${wide ? "" : "mx-auto max-w-4xl"}`}>{children}</div>
+        </main>
+      </div>
 
       {notice && (
         <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-2xl bg-stone-900 px-4 py-3 text-sm font-medium text-white shadow-xl animate-fade-up">

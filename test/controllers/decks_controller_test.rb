@@ -21,9 +21,39 @@ class DecksControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: GenerateFlashcardsJob, args: [ deck ])
   end
 
-  test "a non-pdf is refused" do
-    assert_no_difference("Deck.count") { upload("not_a_pdf.txt", "text/plain") }
+  test "uploading a Word file creates a deck" do
+    path = Rails.root.join("tmp/lecture_notes.docx")
+    File.binwrite(path, SupportOffice.docx([ "Enzymes speed up chemical reactions in living cells by lowering activation energy." ] * 4))
+    assert_difference("Deck.count") do
+      post decks_path, params: { pdf: Rack::Test::UploadedFile.new(path, "application/vnd.openxmlformats-officedocument.wordprocessingml.document") }
+    end
+    deck = Deck.last
+    assert_equal "lecture notes", deck.title
+    assert_includes deck.source_text, "Enzymes"
+  ensure
+    File.delete(path) if path && File.exist?(path)
+  end
+
+  test "an unsupported file type is refused" do
+    path = Rails.root.join("tmp/photo.jpg")
+    File.binwrite(path, "not really a photo")
+    assert_no_difference("Deck.count") { post decks_path, params: { pdf: Rack::Test::UploadedFile.new(path, "image/jpeg") } }
     assert_redirected_to root_path
+  ensure
+    File.delete(path) if path && File.exist?(path)
+  end
+
+  test "a text file is accepted" do
+    assert_difference("Deck.count") { upload("not_a_pdf.txt", "text/plain") }
+  end
+
+  test "a text file with too little text is refused" do
+    path = Rails.root.join("tmp/tiny.txt")
+    File.write(path, "Too short.")
+    assert_no_difference("Deck.count") { post decks_path, params: { pdf: Rack::Test::UploadedFile.new(path, "text/plain") } }
+    assert_redirected_to root_path
+  ensure
+    File.delete(path) if path && File.exist?(path)
   end
 
   test "a pdf with no text is refused" do

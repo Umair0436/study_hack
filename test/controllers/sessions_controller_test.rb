@@ -30,4 +30,25 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_path
     assert_empty cookies[:session_id]
   end
+
+  test "logged out 2 hours after logging in" do
+    post session_path, params: { email_address: @user.email_address, password: "password" }
+    get root_path
+    assert_response :success
+
+    travel 2.hours + 1.minute do
+      get root_path
+      assert_redirected_to new_session_path
+      assert_equal "You were logged out after 2 hours. Please log in again.", flash[:alert]
+    end
+  end
+
+  test "still logged in just before 2 hours" do
+    post session_path, params: { email_address: @user.email_address, password: "password" }
+
+    travel 1.hour + 59.minutes do
+      get root_path
+      assert_response :success
+    end
+  end
 end

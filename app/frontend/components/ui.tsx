@@ -1,6 +1,7 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react"
+import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react"
 import { Link } from "@inertiajs/react"
-import { Layers } from "lucide-react"
+import { Eye, EyeOff } from "lucide-react"
+import { LogoMark } from "@/components/LogoMark"
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "ghost" | "danger"
@@ -46,6 +47,41 @@ export function Field({ label, error: rawError, ...input }: {
   )
 }
 
+/** Password box with an eye button to show or hide what you typed. */
+export function PasswordField({ label, error: rawError, ...input }: {
+  label: string
+  error?: string | string[]
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [visible, setVisible] = useState(false)
+  const error = Array.isArray(rawError) ? rawError[0] : rawError
+
+  return (
+    <label className="block">
+      <span className="block text-sm font-medium text-stone-700 mb-1.5">{label}</span>
+      <span className="relative block">
+        <input
+          {...input}
+          type={visible ? "text" : "password"}
+          className={`w-full rounded-xl border bg-white py-2.5 pr-11 pl-3.5 text-sm placeholder:text-stone-400 transition-shadow focus:ring-4 ${
+            error
+              ? "border-red-300 focus:border-red-500 focus:ring-red-100"
+              : "border-stone-200 focus:border-brand-500 focus:ring-brand-100"
+          }`}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible(!visible)}
+          aria-label={visible ? "Hide password" : "Show password"}
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center text-stone-400 hover:text-stone-700"
+        >
+          {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        </button>
+      </span>
+      {error && <span className="block text-xs text-red-600 mt-1.5">{error}</span>}
+    </label>
+  )
+}
+
 export function ErrorText({ children }: { children?: ReactNode }) {
   if (!children) return null
   return <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{children}</p>
@@ -54,10 +90,8 @@ export function ErrorText({ children }: { children?: ReactNode }) {
 export function Logo({ light = false }: { light?: boolean }) {
   return (
     <Link href="/" className="inline-flex items-center gap-2.5">
-      <span className={`grid size-8 place-items-center rounded-xl bg-marker text-stone-900 ${light ? "" : "ring-1 ring-stone-900/10"}`}>
-        <Layers className="size-4.5" strokeWidth={2.25} />
-      </span>
-      <span className={`text-base font-bold tracking-tight ${light ? "text-white" : "text-stone-900"}`}>StudyDrop</span>
+      <LogoMark className={`size-8 ${light ? "" : "rounded-[9px] ring-1 ring-stone-900/10"}`} />
+      <span className={`text-base font-bold tracking-tight ${light ? "text-[#f3f0eb]" : "text-stone-900"}`}>StudyHack</span>
     </Link>
   )
 }

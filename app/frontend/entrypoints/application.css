@@ -21,14 +21,72 @@
   /* Sage: the one soft accent. Ink text reads well on it. */
   --color-marker: #bcd8c3;
   --color-marker-soft: #e7f1e9;
-  --color-paper: #faf8f3;
+  --color-paper: #edf3ee;
+
+  /* Moving background shapes */
+  --drift-fill: rgb(188 216 195 / 0.55);
+  --drift-line: rgb(28 27 24 / 0.07);
 
   --animate-fade-up: fade-up 0.35s ease-out both;
+  --animate-drop: drop 3.6s ease-in-out infinite;
+
+  @keyframes drop {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(6px); }
+  }
 
   @keyframes fade-up {
     from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }
   }
+}
+
+/*
+  Dark mode works by swapping the colour scales the whole app uses: stone and ink run
+  from dark to light, "white" becomes the dark card surface and "black" the brightest ink.
+  So every page gets a dark version without its own dark: classes.
+*/
+.dark {
+  --color-paper: #111613;
+  --drift-fill: rgb(47 74 57 / 0.35);
+  --drift-line: rgb(188 216 195 / 0.08);
+  --color-white: #1e1d1b;
+  --color-black: #ffffff;
+
+  --color-stone-50: #1a1917;
+  --color-stone-100: #262422;
+  --color-stone-200: #33302d;
+  --color-stone-300: #47433f;
+  --color-stone-400: #77716a;
+  --color-stone-500: #9d978f;
+  --color-stone-600: #bab4ad;
+  --color-stone-700: #d2cdc7;
+  --color-stone-800: #e5e1dc;
+  --color-stone-900: #f3f0eb;
+  --color-stone-950: #faf8f5;
+
+  --color-brand-50: #1e1d1b;
+  --color-brand-100: #2a2826;
+  --color-brand-200: #3a3734;
+  --color-brand-300: #57544c;
+  --color-brand-400: #8b877c;
+  --color-brand-500: #bbb7ab;
+  --color-brand-600: #f3f0eb;
+  --color-brand-700: #ffffff;
+  --color-brand-900: #ffffff;
+
+  /* Sage turns deep green so light text stays readable on it. */
+  --color-marker: #2f4a39;
+  --color-marker-soft: #1f2c23;
+
+  /* Soft tints used for deck badges, warnings and errors. */
+  --color-sky-100: #10283a;      --color-sky-700: #8cc8f0;
+  --color-emerald-100: #0f2e24;  --color-emerald-700: #7fd8b3;
+  --color-amber-100: #33260c;    --color-amber-700: #f0c773;
+  --color-rose-100: #3a1520;     --color-rose-700: #f3a0b4;
+  --color-orange-100: #3a1f0e;   --color-orange-700: #f7b27e; --color-orange-600: #f59a5c;
+  --color-lime-100: #22300c;     --color-lime-700: #bfe279;
+  --color-red-50: #3a1414;       --color-red-500: #f08080; --color-red-600: #f29b9b; --color-red-700: #f5b0b0;
 }
 
 @layer base {
@@ -39,6 +97,73 @@
   body {
     @apply bg-paper text-stone-900;
   }
+}
+
+/*
+  Moving background: flat flashcard shapes that drift and turn very slowly behind every page.
+  Faint on purpose so text stays easy to read. Stops for people who turn off motion.
+*/
+.drift-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.drift-card {
+  position: absolute;
+  border-radius: 28px;
+  background: var(--drift-fill);
+  will-change: transform;
+  animation: drift-a 38s ease-in-out infinite alternate;
+}
+.drift-card.is-outline {
+  background: transparent;
+  border: 2px solid var(--drift-line);
+}
+.dc-1 { width: 260px; height: 180px; top: -40px;  left: 8%;   animation-duration: 42s; }
+.dc-2 { width: 200px; height: 140px; top: 18%;   right: -40px; animation-name: drift-b; animation-duration: 36s; }
+.dc-3 { width: 180px; height: 240px; top: 48%;   left: -60px;  animation-name: drift-c; animation-duration: 46s; }
+.dc-4 { width: 300px; height: 200px; bottom: -60px; left: 34%; animation-duration: 50s; animation-delay: -12s; }
+.dc-5 { width: 150px; height: 110px; bottom: 14%; right: 10%;  animation-name: drift-b; animation-duration: 34s; animation-delay: -8s; }
+.dc-6 { width: 160px; height: 220px; top: 6%;    left: 52%;   animation-name: drift-c; animation-duration: 40s; animation-delay: -20s; }
+.dc-7 { width: 220px; height: 150px; top: 60%;   right: 30%;  animation-duration: 44s; animation-delay: -30s; }
+
+@keyframes drift-a {
+  from { transform: translate(0, 0) rotate(-8deg); }
+  to   { transform: translate(60px, 50px) rotate(6deg); }
+}
+@keyframes drift-b {
+  from { transform: translate(0, 0) rotate(10deg); }
+  to   { transform: translate(-70px, 40px) rotate(-4deg); }
+}
+@keyframes drift-c {
+  from { transform: translate(0, 0) rotate(4deg); }
+  to   { transform: translate(50px, -60px) rotate(-10deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drift-card { animation: none; }
+}
+
+/* Faint dot pattern for the log-in showcase */
+.dot-grid {
+  background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Keep browser autofill in our colours instead of bright blue/yellow */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-stone-900);
+  -webkit-box-shadow: 0 0 0 1000px var(--color-white) inset;
+  caret-color: var(--color-stone-900);
+  transition: background-color 9999s ease-out 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-drop { animation: none; }
 }
 
 /* 3D flip for flashcards */

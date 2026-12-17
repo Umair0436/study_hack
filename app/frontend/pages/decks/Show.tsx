@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useState } from "react"
-import { Head, router } from "@inertiajs/react"
-import { AlertCircle, ChevronLeft, ChevronRight, FileText, Layers, RotateCcw, Sparkles, Trash2 } from "lucide-react"
+import { Head, Link, router } from "@inertiajs/react"
+import { AlertCircle, ArrowRight, GraduationCap, ChevronLeft, ChevronRight, FileText, Layers, RotateCcw, Sparkles, Trash2 } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
 import { Button, deckColour } from "@/components/ui"
+import { FlipCard, type FlashCard } from "@/components/FlipCard"
 
 type Deck = {
   id: number
   title: string
   status: "processing" | "ready" | "failed"
   error_message: string | null
-  page_count: number
+  page_count: number | null
   word_count: number
   text_preview: string
   created_at: string
 }
 
-type Card = { id: number; question: string; answer: string }
+type Card = FlashCard
 
-export default function DeckShow({ deck, cards }: { deck: Deck; cards: Card[] }) {
+type LastSession = { total: number; known_first_try: number; percent: number; created_at: string } | null
+
+export default function DeckShow({ deck, cards, last_session }: { deck: Deck; cards: Card[]; last_session: LastSession }) {
   const [generating, setGenerating] = useState(false)
   const colour = deckColour(deck.id)
 
@@ -50,7 +53,9 @@ export default function DeckShow({ deck, cards }: { deck: Deck; cards: Card[] })
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight break-words md:text-3xl">{deck.title}</h1>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Chip icon={<FileText className="size-3.5" />}>{deck.page_count} page{deck.page_count === 1 ? "" : "s"}</Chip>
+            {deck.page_count != null && (
+              <Chip icon={<FileText className="size-3.5" />}>{deck.page_count} page{deck.page_count === 1 ? "" : "s"}</Chip>
+            )}
             <Chip>{deck.word_count.toLocaleString()} words</Chip>
             {cards.length > 0 && <Chip icon={<Layers className="size-3.5" />}>{cards.length} cards</Chip>}
           </div>
@@ -76,10 +81,38 @@ export default function DeckShow({ deck, cards }: { deck: Deck; cards: Card[] })
         )}
 
         {deck.status === "ready" && cards.length > 0 && (
+          <StudyBanner deckId={deck.id} cardCount={cards.length} last={last_session} />
+        )}
+
+        {deck.status === "ready" && cards.length > 0 && (
           <CardViewer key={cards.map((c) => c.id).join("-")} cards={cards} onRegenerate={generate} generating={generating} />
         )}
       </div>
     </AppLayout>
+  )
+}
+
+function StudyBanner({ deckId, cardCount, last }: { deckId: number; cardCount: number; last: LastSession }) {
+  return (
+    <div className="mx-auto mb-10 flex max-w-xl items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-stone-200">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-marker text-stone-900">
+        <GraduationCap className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">Test yourself</p>
+        <p className="text-sm text-stone-500">
+          {last
+            ? `Last time: ${last.known_first_try}/${last.total} on the first try (${last.percent}%)`
+            : `Go through all ${cardCount} cards and see what you know.`}
+        </p>
+      </div>
+      <Link
+        href={`/decks/${deckId}/study`}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-black"
+      >
+        {last ? "Study again" : "Start"} <ArrowRight className="size-4" />
+      </Link>
+    </div>
   )
 }
 
@@ -119,24 +152,7 @@ function CardViewer({ cards, onRegenerate, generating }: { cards: Card[]; onRege
         </button>
       </div>
 
-      <button
-        onClick={() => setFlipped(!flipped)}
-        className={`flip-card mx-auto block h-52 w-full max-w-xl rounded-2xl text-left outline-none focus-visible:ring-4 focus-visible:ring-marker md:h-56 ${flipped ? "is-flipped" : ""}`}
-        aria-label={flipped ? "Show question" : "Show answer"}
-      >
-        <div className="flip-card-inner">
-          <div className="flip-card-face flex flex-col rounded-2xl bg-white p-6 ring-1 ring-stone-200">
-            <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">Question</span>
-            <p className="my-auto text-lg font-semibold leading-snug text-stone-900">{card.question}</p>
-            <span className="text-xs text-stone-400">Tap to reveal</span>
-          </div>
-          <div className="flip-card-face flip-card-back flex flex-col overflow-hidden rounded-2xl bg-marker p-6 text-stone-900">
-            <span className="relative text-xs font-semibold uppercase tracking-wider text-stone-600">Answer</span>
-            <p className="relative my-auto text-base leading-relaxed">{card.answer}</p>
-            <span className="relative text-xs text-stone-600">Tap to flip back</span>
-          </div>
-        </div>
-      </button>
+      <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped(!flipped)} />
 
       <div className="mx-auto mt-5 flex max-w-xl items-center justify-between">
         <Button variant="secondary" onClick={() => go(index - 1)} aria-label="Previous card" className="px-3">

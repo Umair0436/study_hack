@@ -1,6 +1,6 @@
 import { Head, Link, useForm, usePage } from "@inertiajs/react"
 import { AuthCard } from "@/components/AuthCard"
-import { Button, ErrorText, Field } from "@/components/ui"
+import { Button, ErrorText, Field, PasswordField } from "@/components/ui"
 import type { SharedProps } from "@/types"
 
 export default function Signup() {
@@ -27,7 +27,7 @@ export default function Signup() {
         <Field label="Email" type="email" autoComplete="email" required
           value={form.data.email_address} error={form.errors.email_address}
           onChange={(e) => form.setData("email_address", e.target.value)} />
-        <Field label="Password" type="password" autoComplete="new-password" required minLength={8}
+        <PasswordField label="Password" autoComplete="new-password" required minLength={8}
           placeholder="At least 8 characters"
           value={form.data.password} error={form.errors.password}
           onChange={(e) => form.setData("password", e.target.value)} />

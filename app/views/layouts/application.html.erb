@@ -1,10 +1,19 @@
 <!DOCTYPE html>
 <html>
   <head>
-    <%= inertia_meta_tags(default_title: content_for(:title) || "StudyDrop") %>
+    <%= inertia_meta_tags(default_title: content_for(:title) || "StudyHack") %>
     <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%# Apply the saved light/dark theme before the page draws, so it doesn't flash. %>
+    <script>
+      (function () {
+        var t = localStorage.getItem("theme");
+        var dark = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="application-name" content="StudyDrop">
+    <meta name="application-name" content="StudyHack">
     <meta name="mobile-web-app-capable" content="yes">
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
@@ -27,6 +36,16 @@
   </head>
 
   <body>
+    <%# Slowly drifting flashcard shapes behind every page. Lives outside React so it doesn't restart between pages. %>
+    <div class="drift-bg" aria-hidden="true">
+      <span class="drift-card dc-1"></span>
+      <span class="drift-card dc-2 is-outline"></span>
+      <span class="drift-card dc-3"></span>
+      <span class="drift-card dc-4 is-outline"></span>
+      <span class="drift-card dc-5"></span>
+      <span class="drift-card dc-6 is-outline"></span>
+      <span class="drift-card dc-7"></span>
+    </div>
     <%= yield %>
   </body>
 </html>

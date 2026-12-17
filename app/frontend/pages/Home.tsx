@@ -6,7 +6,7 @@ import { deckColour } from "@/components/ui"
 import type { SharedProps } from "@/types"
 
 const STEPS = [
-  { icon: FileUp, title: "Upload", text: "Drop in your lecture PDF." },
+  { icon: FileUp, title: "Upload", text: "Drop in your notes or slides." },
   { icon: Sparkles, title: "AI writes cards", text: "Questions from your own notes." },
   { icon: Brain, title: "Study", text: "Flip, test yourself, remember." },
 ]
@@ -16,12 +16,15 @@ export default function Home({ uploads_left }: { uploads_left: number }) {
   const firstName = current_user?.name.split(" ")[0]
 
   return (
-    <AppLayout>
-      <Head title="StudyDrop" />
+    <AppLayout wide>
+      <Head title="StudyHack" />
 
-      <p className="text-sm font-semibold text-stone-500">Hi {firstName} 👋</p>
-      <h1 className="mt-1 text-3xl font-bold tracking-tight md:text-4xl">What are we <span className="bg-marker px-1">studying</span> today?</h1>
+      {/* On desktop the greeting lives in the top bar. */}
+      <p className="text-base font-semibold text-stone-500 md:hidden">Hi {firstName} 👋</p>
+      <h1 className="mt-1 text-3xl md:mt-0 font-bold tracking-tight md:text-4xl">What are we <span className="bg-marker px-1">studying</span> today?</h1>
       <p className="mt-2 mb-8 text-stone-500">Upload your notes and get flashcards in seconds.</p>
+
+      <div className="mx-auto max-w-4xl">
 
       <PdfUploader uploadsLeft={uploads_left} />
 
@@ -72,6 +75,7 @@ export default function Home({ uploads_left }: { uploads_left: number }) {
           </div>
         </section>
       )}
+      </div>
     </AppLayout>
   )
 }

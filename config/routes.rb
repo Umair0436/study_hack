@@ -3,8 +3,13 @@ Rails.application.routes.draw do
 
   resource :session, only: %i[ new create destroy ]
   resource :registration, only: %i[ new create ]
+  resource :account, only: %i[ show update ]
   resources :decks, only: %i[ create show destroy ] do
-    post :generate, on: :member
+    member do
+      post :generate
+      get :study
+    end
+    resources :study_sessions, only: :create
   end
 
   # Redirect to localhost from 127.0.0.1 to use same IP address with Vite server

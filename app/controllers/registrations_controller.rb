@@ -14,7 +14,7 @@ class RegistrationsController < InertiaController
 
     if user.save
       start_new_session_for user
-      redirect_to root_path, notice: "Welcome to StudyDrop, #{user.name}."
+      redirect_to root_path, notice: "Welcome to StudyHack, #{user.name}."
     else
       redirect_to new_registration_path,
                   inertia: { errors: user.errors.to_hash.transform_values(&:first) }

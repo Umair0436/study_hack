@@ -57,5 +57,7 @@ gem "inertia_rails", "~> 3.16"
 gem "vite_rails", ">= 3.11"
 
 gem "pdf-reader", ">= 2.16"
+# Reads Word (.docx) and PowerPoint (.pptx) files, which are zip archives
+gem "rubyzip", "~> 3.0"
 
 gem "dotenv", ">= 3.2", groups: [ :development, :test ]

@@ -11,7 +11,7 @@ class DecksController < InertiaController
     deck = Current.user.decks.build(title: title_from(file), pdf: file)
     return upload_error(deck.errors[:pdf].first || deck.errors.full_messages.first) unless deck.valid?
 
-    result = PdfTextExtractor.new(file.tempfile).call
+    result = DocumentTextExtractor.new(file.tempfile, file.original_filename).call
     return upload_error(result.error) unless result.success?
 
     deck.update!(source_text: result.text, page_count: result.page_count)
@@ -33,7 +33,18 @@ class DecksController < InertiaController
         text_preview: deck.source_text.to_s.first(1200),
         created_at: deck.created_at
       },
-      cards: deck.cards.map { |c| { id: c.id, question: c.question, answer: c.answer } }
+      cards: card_props(deck),
+      last_session: last_session_props(deck)
+    }
+  end
+
+  def study
+    deck = Current.user.decks.find(params[:id])
+    return redirect_to deck_path(deck) if deck.cards.empty? || deck.status != "ready"
+
+    render inertia: "decks/Study", props: {
+      deck: { id: deck.id, title: deck.title },
+      cards: card_props(deck)
     }
   end
 
@@ -49,6 +60,17 @@ class DecksController < InertiaController
   end
 
   private
+
+  def card_props(deck)
+    deck.cards.map { |c| { id: c.id, question: c.question, answer: c.answer } }
+  end
+
+  def last_session_props(deck)
+    session = deck.study_sessions.order(created_at: :desc).first
+    return unless session
+
+    { total: session.total, known_first_try: session.known_first_try, percent: session.percent, created_at: session.created_at }
+  end
 
   def title_from(file)
     return "Untitled deck" unless file.respond_to?(:original_filename)

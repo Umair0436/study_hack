@@ -32,3 +32,29 @@ module SupportPdf
     pdf << "trailer\n<< /Size #{objects.size} /Root 1 0 R >>\nstartxref\n#{xref}\n%%EOF\n"
   end
 end
+
+# Builds tiny Word and PowerPoint files for tests. Both are zip archives of XML.
+module SupportOffice
+  module_function
+
+  def docx(paragraphs)
+    body = paragraphs.map { |t| %(<w:p><w:r><w:t>#{t.encode(xml: :text)}</w:t></w:r></w:p>) }.join
+    zip("word/document.xml" => %(<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>#{body}</w:body></w:document>))
+  end
+
+  def pptx(slides)
+    files = slides.each_with_index.to_h do |lines, i|
+      paras = lines.map { |t| %(<a:p><a:r><a:t>#{t.encode(xml: :text)}</a:t></a:r></a:p>) }.join
+      [ "ppt/slides/slide#{i + 1}.xml",
+        %(<?xml version="1.0"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody>#{paras}</p:txBody></p:sp></p:spTree></p:cSld></p:sld>) ]
+    end
+    zip(files)
+  end
+
+  def zip(files)
+    buffer = Zip::OutputStream.write_buffer do |out|
+      files.each { |name, content| out.put_next_entry(name); out.write(content) }
+    end
+    buffer.string
+  end
+end

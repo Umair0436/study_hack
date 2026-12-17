@@ -1,10 +1,12 @@
 class Deck < ApplicationRecord
   STATUSES = %w[processing ready failed].freeze
-  DAILY_UPLOAD_LIMIT = 10
+  DAILY_UPLOAD_LIMIT = 5
 
   belongs_to :user
+  # The uploaded study file. Named `pdf` from when only PDFs worked; it can be any accepted type.
   has_one_attached :pdf
   has_many :cards, dependent: :delete_all
+  has_many :study_sessions, dependent: :delete_all
 
   validates :title, presence: true, length: { maximum: 120 }
   validates :status, inclusion: { in: STATUSES }
@@ -25,12 +27,12 @@ class Deck < ApplicationRecord
 
   def pdf_is_acceptable
     unless pdf.attached?
-      errors.add(:pdf, "Choose a PDF to upload.")
+      errors.add(:pdf, "Choose a file to upload.")
       return
     end
 
-    if pdf.blob.content_type != "application/pdf"
-      errors.add(:pdf, "Only PDF files work for now.")
+    if (message = DocumentTextExtractor.type_error(pdf.filename.to_s))
+      errors.add(:pdf, message)
     end
   end
 end

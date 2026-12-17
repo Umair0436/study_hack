@@ -1,7 +1,12 @@
 ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"
 require "rails/test_help"
+require_relative "support_pdf"
 require_relative "test_helpers/session_test_helper"
+
+# Build the frontend once, before tests split into parallel processes.
+# Otherwise each process starts its own Vite build and all but one fail.
+ViteRuby.commands.build || abort("The Vite build for tests failed. Run `bin/vite build --mode=test` to see why.")
 
 module ActiveSupport
   class TestCase

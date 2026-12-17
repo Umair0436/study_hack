@@ -1,11 +1,14 @@
 import { createInertiaApp } from '@inertiajs/react'
+import { watchSystemTheme } from '@/lib/theme'
+
+watchSystemTheme()
 
 void createInertiaApp({
   pages: "../pages",
 
   serverHead: true,
 
-  title: (title) => title || "StudyDrop",
+  title: (title) => title || "StudyHack",
 
   strictMode: true,
 

@@ -3,6 +3,12 @@ import { useForm } from "@inertiajs/react"
 import { FileText, UploadCloud, X } from "lucide-react"
 import { Button } from "@/components/ui"
 
+const ACCEPTED = ["pdf", "docx", "pptx", "txt", "md"]
+
+function extensionOf(name: string) {
+  return name.split(".").pop()?.toLowerCase() ?? ""
+}
+
 export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -18,8 +24,13 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
     form.clearErrors()
     setLocalError(undefined)
     if (!picked) return
-    if (picked.type !== "application/pdf" && !picked.name.toLowerCase().endsWith(".pdf")) {
-      setLocalError("Only PDF files work for now.")
+    const ext = extensionOf(picked.name)
+    if (ext === "doc" || ext === "ppt") {
+      setLocalError("Old Office files (.doc, .ppt) can't be read. Save it as .docx, .pptx or PDF first.")
+      return
+    }
+    if (!ACCEPTED.includes(ext)) {
+      setLocalError("Upload a PDF, Word (.docx), PowerPoint (.pptx) or text file.")
       return
     }
     form.setData("pdf", picked)
@@ -42,7 +53,7 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
 
   return (
     <div>
-      <input ref={input} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+      <input ref={input} type="file" accept={ACCEPTED.map((e) => `.${e}`).join(",")} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
 
       {!file ? (
         <button
@@ -64,12 +75,12 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
             <UploadCloud className="size-8" />
           </span>
           <p className="mt-5 text-lg font-semibold text-stone-900">
-            {dragging ? "Drop it here" : "Drop your PDF here"}
+            {dragging ? "Drop it here" : "Drop your notes here"}
           </p>
           <p className="mt-1 text-sm text-stone-500">
             or <span className="font-semibold text-stone-900 underline decoration-marker decoration-4 underline-offset-2">browse your files</span>
           </p>
-          <p className="mt-4 text-xs text-stone-400">Lecture slides, notes or handouts · text PDFs only</p>
+          <p className="mt-4 text-xs text-stone-400">PDF · Word · PowerPoint · Text</p>
         </button>
       ) : (
         <div className="rounded-3xl bg-white p-5 ring-1 ring-stone-200">
@@ -79,7 +90,7 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold text-stone-900">{file.name}</p>
-              <p className="text-sm text-stone-400">{size} · PDF</p>
+              <p className="text-sm text-stone-400">{size} · {extensionOf(file.name).toUpperCase()}</p>
             </div>
             {!form.processing && (
               <button onClick={clear} aria-label="Remove file" className="rounded-xl p-2 text-stone-400 transition hover:bg-stone-100 hover:text-stone-900">
@@ -94,7 +105,7 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
           )}
           <div className="mt-5 flex justify-end">
             <Button size="lg" onClick={submit} disabled={form.processing || outOfUploads}>
-              {form.processing ? "Reading your PDF…" : "Make flashcards"}
+              {form.processing ? "Reading your file…" : "Make flashcards"}
             </Button>
           </div>
         </div>

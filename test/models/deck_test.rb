@@ -13,6 +13,6 @@ class DeckTest < ActiveSupport::TestCase
   test "requires a pdf on create" do
     deck = users(:one).decks.build(title: "No file")
     assert_not deck.valid?
-    assert_includes deck.errors[:pdf], "Choose a PDF to upload."
+    assert_includes deck.errors[:pdf], "Choose a file to upload."
   end
 end
