@@ -11,7 +11,7 @@ const SAMPLES = [
 
 export function AuthCard({ title, subtitle, children, footer }: {
   title: string
-  subtitle: string
+  subtitle: ReactNode
   children: ReactNode
   footer: ReactNode
 }) {

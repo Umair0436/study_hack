@@ -25,7 +25,7 @@ export function Button({ variant = "primary", size = "md", className = "", ...pr
   )
 }
 
-export function Field({ label, error: rawError, ...input }: {
+export function Field({ label, error: rawError, className = "", ...input }: {
   label: string
   error?: string | string[]
 } & InputHTMLAttributes<HTMLInputElement>) {
@@ -40,7 +40,7 @@ export function Field({ label, error: rawError, ...input }: {
           error
             ? "border-red-300 focus:border-red-500 focus:ring-red-100"
             : "border-stone-200 focus:border-brand-500 focus:ring-brand-100"
-        }`}
+        } ${className}`}
       />
       {error && <span className="block text-xs text-red-600 mt-1.5">{error}</span>}
     </label>

@@ -28,6 +28,9 @@ export default function Login() {
         <PasswordField label="Password" autoComplete="current-password" required
           value={form.data.password}
           onChange={(e) => form.setData("password", e.target.value)} />
+        <div className="-mt-1 text-right">
+          <Link href="/passwords/new" className="text-sm font-medium text-stone-500 hover:text-stone-900">Forgot password?</Link>
+        </div>
         <Button type="submit" size="lg" disabled={form.processing} className="w-full mt-2">
           {form.processing ? "Logging in…" : "Log in"}
         </Button>

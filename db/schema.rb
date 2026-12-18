@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_140000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -65,6 +65,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_130000) do
     t.datetime "updated_at", null: false
     t.date "exam_on"
     t.index ["user_id"], name: "index_decks_on_user_id"
+  end
+
+  create_table "pending_signups", force: :cascade do |t|
+    t.string "email_address", null: false
+    t.string "name", null: false
+    t.string "password_digest", null: false
+    t.string "theme", default: "system", null: false
+    t.string "code_digest", null: false
+    t.integer "attempts", default: 0, null: false
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["email_address"], name: "index_pending_signups_on_email_address", unique: true
   end
 
   create_table "sessions", force: :cascade do |t|

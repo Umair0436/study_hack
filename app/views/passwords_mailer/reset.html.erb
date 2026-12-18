@@ -1,0 +1,16 @@
+<div style="font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px; color: #1c1917;">
+  <p style="font-size: 18px; font-weight: 700; margin: 0 0 24px;">StudyHack</p>
+  <p style="font-size: 16px; margin: 0 0 16px;">Hi <%= @user.name %>,</p>
+  <p style="font-size: 16px; line-height: 1.5; margin: 0 0 24px;">
+    Someone asked to reset the password for your StudyHack account. Click the button to choose a new one.
+  </p>
+  <p style="margin: 0 0 24px;">
+    <a href="<%= @url %>" style="display: inline-block; background: #1c1917; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 20px; border-radius: 12px;">Choose a new password</a>
+  </p>
+  <p style="font-size: 14px; line-height: 1.5; color: #78716c; margin: 0 0 8px;">
+    This link works for 15 minutes. If you didn't ask for this, you can ignore this email and your password stays the same.
+  </p>
+  <p style="font-size: 12px; color: #a8a29e; margin: 24px 0 0; word-break: break-all;">
+    If the button doesn't work, paste this into your browser:<br><%= @url %>
+  </p>
+</div>

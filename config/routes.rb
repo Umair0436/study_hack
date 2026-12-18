@@ -2,7 +2,12 @@ Rails.application.routes.draw do
   root "home#index"
 
   resource :session, only: %i[ new create destroy ]
-  resource :registration, only: %i[ new create ]
+  resource :registration, only: %i[ new create ] do
+    get :verify
+    post :verify, action: :confirm
+    post :resend
+  end
+  resources :passwords, param: :token, only: %i[ new create edit update ]
   resource :account, only: %i[ show update destroy ] do
     patch :password
     patch :email
