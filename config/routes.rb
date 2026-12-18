@@ -23,8 +23,11 @@ Rails.application.routes.draw do
       get :study
     end
     resources :study_sessions, only: :create
-    resources :cards, only: [] do
-      post :review, on: :member
+    resources :cards, only: %i[ create update destroy ] do
+      member do
+        post :review
+        post :regenerate
+      end
     end
   end
 

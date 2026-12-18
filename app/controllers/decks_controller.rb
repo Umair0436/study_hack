@@ -57,7 +57,9 @@ class DecksController < InertiaController
         text_preview: deck.source_text.to_s.first(1200),
         created_at: deck.created_at
       },
-      cards: card_props(deck.cards),
+      cards: card_props(deck.cards, schedule: true),
+      due_count: deck.cards.to_a.count(&:due?),
+      new_count: deck.cards.to_a.count(&:new_card?),
       last_session: last_session_props(deck),
       exam: deck.exam_plan,
       today: Date.current
@@ -80,14 +82,24 @@ class DecksController < InertiaController
     return redirect_to deck_path(deck) if deck.cards.empty? || deck.status != "ready"
 
     # ?today=1 studies just today's cards from the exam plan.
+    # ?due=1 studies the cards due for review (spaced repetition) plus any never studied.
     plan = deck.exam_plan if params[:today].present?
-    cards = plan ? plan.todays_cards : deck.cards
-    return redirect_to deck_path(deck), notice: "You've done today's cards. See you tomorrow!" if cards.empty?
+    mode = plan ? "today" : (params[:due].present? ? "due" : "all")
+    cards =
+      case mode
+      when "today" then plan.todays_cards
+      when "due" then deck.cards.select { |c| c.due? || c.new_card? }.sort_by { |c| [ c.new_card? ? 1 : 0, c.due_on || Date.current ] }
+      else deck.cards
+      end
+    if cards.empty?
+      message = mode == "today" ? "You've done today's cards. See you tomorrow!" : "Nothing is due right now. Come back later!"
+      return redirect_to deck_path(deck), notice: message
+    end
 
     render inertia: "decks/Study", props: {
       deck: { id: deck.id, title: deck.title },
-      cards: card_props(cards),
-      mode: plan ? "today" : "all"
+      cards: card_props(cards, schedule: true),
+      mode: mode
     }
   end
 
@@ -104,8 +116,14 @@ class DecksController < InertiaController
 
   private
 
-  def card_props(cards)
-    cards.map { |c| { id: c.id, question: c.question, answer: c.answer, known: c.known } }
+  # With schedule: true, each card also says when it's due and how long each rating would push it back.
+  def card_props(cards, schedule: false)
+    cards.map do |c|
+      props = { id: c.id, question: c.question, answer: c.answer, known: c.known }
+      next props unless schedule
+
+      props.merge(due_on: c.due_on, new: c.new_card?, intervals: c.preview_intervals)
+    end
   end
 
   def last_session_props(deck)

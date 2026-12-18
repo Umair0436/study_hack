@@ -3,6 +3,8 @@
 # A card counts as "ready" when you knew it the last time Study mode showed it to you.
 # The cards you don't know yet are spread over the days left before the exam,
 # so missing a day just makes the next days a little bigger instead of breaking anything.
+# Cards you already know come back on their spaced-repetition review day (see Card#rate!),
+# and those reviews are added to the day's plan.
 class ExamPlan
   attr_reader :deck, :today
 
@@ -36,28 +38,25 @@ class ExamPlan
     total.zero? ? 0 : (ready_count * 100.0 / total).round
   end
 
-  # Cards studied today count toward today's goal.
   def done_today
-    [ studied_today.size, goal_today ].min
+    studied_today.size
   end
 
-  # How many cards to study today, so the cards you don't know yet are covered by exam day.
-  # Days to study = the days before the exam, plus the exam day itself if it's today.
+  # Today's work: every review that's due, plus today's share of the cards you don't know yet.
   def goal_today
-    @goal_today ||= begin
-      to_cover = pending.size + studied_today.size
-      study_days = [ days_left, 1 ].max
-      [ (to_cover.to_f / study_days).ceil, total ].min
-    end
+    done_today + left_today
   end
 
   def left_today
-    [ goal_today - done_today, pending.size ].min
+    @left_today ||= reviews_due.size + new_left_today
   end
 
-  # The cards to study now: never studied first, then the ones studied longest ago.
+  # The cards to study now: due reviews first (most overdue first), then cards to learn —
+  # never studied first, then the ones studied longest ago.
   def todays_cards
-    pending.sort_by { |c| [ c.last_studied_at ? 1 : 0, c.last_studied_at || Time.at(0), c.position ] }.first(left_today)
+    reviews = reviews_due.sort_by { |c| [ c.due_on, c.position ] }
+    learning = to_learn.sort_by { |c| [ c.last_studied_at ? 1 : 0, c.last_studied_at || Time.at(0), c.position ] }
+    (reviews + learning.first(new_left_today))
   end
 
   def as_json(*)
@@ -83,8 +82,23 @@ class ExamPlan
     @studied_today ||= cards.select { |c| c.last_studied_at && c.last_studied_at.to_date == today }
   end
 
-  # Cards you still need to learn that you haven't already studied today.
-  def pending
-    @pending ||= cards.reject { |c| c.known || studied_today.include?(c) }
+  # Cards you don't know yet and haven't studied today.
+  def to_learn
+    @to_learn ||= cards.reject { |c| c.known || studied_today.include?(c) }
+  end
+
+  # Cards you knew before whose next review day has come (spaced repetition).
+  def reviews_due
+    @reviews_due ||= cards.select { |c| c.known && c.due?(today) && !studied_today.include?(c) }
+  end
+
+  # The cards you don't know yet are spread over the days left, so missing a day just makes the next days bigger.
+  # Days to study = the days before the exam, plus the exam day itself if it's today.
+  def new_left_today
+    @new_left_today ||= begin
+      study_days = [ days_left, 1 ].max
+      share = ((to_learn.size + studied_today.size).to_f / study_days).ceil
+      [ [ share - studied_today.size, 0 ].max, to_learn.size ].min
+    end
   end
 end

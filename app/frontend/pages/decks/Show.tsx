@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { Head, Link, router, useForm } from "@inertiajs/react"
-import { AlertCircle, ArrowRight, CalendarDays, CheckCircle2, GraduationCap, ChevronLeft, ChevronRight, FileText, Layers, Pencil, RotateCcw, Sparkles, Trash2 } from "lucide-react"
+import { AlertCircle, ArrowRight, CalendarDays, CheckCircle2, GraduationCap, ChevronLeft, ChevronRight, FileText, Layers, Loader2, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
 import { Button, deckColour } from "@/components/ui"
 import { FlipCard, type FlashCard } from "@/components/FlipCard"
@@ -21,9 +21,11 @@ type Card = FlashCard
 
 type LastSession = { total: number; known_first_try: number; percent: number; created_at: string } | null
 
-export default function DeckShow({ deck, cards, last_session, exam, today }: {
+export default function DeckShow({ deck, cards, due_count, new_count, last_session, exam, today }: {
   deck: Deck
   cards: Card[]
+  due_count: number
+  new_count: number
   last_session: LastSession
   exam: ExamPlan | null
   today: string
@@ -92,11 +94,21 @@ export default function DeckShow({ deck, cards, last_session, exam, today }: {
         )}
 
         {deck.status === "ready" && cards.length > 0 && (
-          <StudyBanner deckId={deck.id} cardCount={cards.length} last={last_session} />
+          <StudyBanner
+            deckId={deck.id}
+            cardCount={cards.length}
+            dueCount={due_count}
+            newCount={cards.some((c) => !c.new) ? new_count : 0}
+            last={last_session}
+          />
         )}
 
         {deck.status === "ready" && cards.length > 0 && (
           <CardViewer key={cards.map((c) => c.id).join("-")} cards={cards} onRegenerate={generate} generating={generating} />
+        )}
+
+        {deck.status === "ready" && cards.length > 0 && (
+          <CardList deckId={deck.id} cards={cards} today={today} />
         )}
       </div>
     </AppLayout>
@@ -223,7 +235,45 @@ function ExamPanel({ deckId, exam, today }: { deckId: number; exam: ExamPlan | n
   )
 }
 
-function StudyBanner({ deckId, cardCount, last }: { deckId: number; cardCount: number; last: LastSession }) {
+function StudyBanner({ deckId, cardCount, dueCount, newCount, last }: {
+  deckId: number
+  cardCount: number
+  dueCount: number
+  newCount: number
+  last: LastSession
+}) {
+  if (dueCount + newCount > 0) {
+    const plural = (n: number) => (n === 1 ? "" : "s")
+    const title = dueCount > 0
+      ? `${dueCount} card${plural(dueCount)} to review${newCount > 0 ? ` · ${newCount} new` : ""}`
+      : `${newCount} new card${plural(newCount)} to learn`
+    return (
+      <div className="mx-auto mb-10 flex max-w-xl flex-wrap items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-stone-200">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-marker text-stone-900">
+          <GraduationCap className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">{title}</p>
+          <p className="text-sm text-stone-500">Cards come back just before you'd forget them.</p>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Link
+            href={`/sets/${deckId}/study`}
+            className="inline-flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-stone-600 hover:bg-stone-100"
+          >
+            Study all
+          </Link>
+          <Link
+            href={`/sets/${deckId}/study?due=1`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-black"
+          >
+            {dueCount > 0 ? "Review" : "Learn"} <ArrowRight className="size-4" />
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto mb-10 flex max-w-xl items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-stone-200">
       <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-marker text-stone-900">
@@ -305,6 +355,156 @@ function CardViewer({ cards, onRegenerate, generating }: { cards: Card[]; onRege
       </div>
       <p className="mt-4 hidden text-center text-xs text-stone-400 md:block">Tip: use ← → to move and Space to flip</p>
     </div>
+  )
+}
+
+/** "New", "Due today", "Due tomorrow", "Due in 5 days" for a card. */
+function dueLabel(card: Card, today: string) {
+  if (card.new || !card.due_on) return { text: "New", className: "bg-stone-100 text-stone-500" }
+  const days = Math.round((Date.parse(card.due_on) - Date.parse(today)) / 86_400_000)
+  if (days <= 0) return { text: "Due today", className: "bg-orange-100 text-orange-700" }
+  if (days === 1) return { text: "Due tomorrow", className: "bg-sky-50 text-sky-700" }
+  return { text: `Due in ${days} days`, className: "bg-emerald-50 text-emerald-700" }
+}
+
+/** Every card in the set, so you can fix the AI's mistakes, ask for a better card, or add your own. */
+function CardList({ deckId, cards, today }: { deckId: number; cards: Card[]; today: string }) {
+  const [editingId, setEditingId] = useState<number | "new" | null>(null)
+  const [rewritingId, setRewritingId] = useState<number | null>(null)
+
+  const rewrite = (card: Card) => {
+    router.post(`/sets/${deckId}/cards/${card.id}/regenerate`, {}, {
+      preserveScroll: true,
+      onStart: () => setRewritingId(card.id),
+      onFinish: () => setRewritingId(null),
+    })
+  }
+
+  const remove = (card: Card) => {
+    if (confirm("Delete this card? This can't be undone.")) {
+      router.delete(`/sets/${deckId}/cards/${card.id}`, { preserveScroll: true })
+    }
+  }
+
+  return (
+    <section className="mx-auto mt-14 max-w-xl">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-stone-400">All cards</h2>
+        <Button variant="ghost" onClick={() => setEditingId("new")} disabled={editingId === "new"} className="px-2.5 py-1.5">
+          <Plus className="size-4" /> Add card
+        </Button>
+      </div>
+
+      <ul className="divide-y divide-stone-100 rounded-2xl bg-white ring-1 ring-stone-200">
+        {editingId === "new" && (
+          <li className="p-4">
+            <CardForm deckId={deckId} onDone={() => setEditingId(null)} />
+          </li>
+        )}
+        {cards.map((card, i) => {
+          const due = dueLabel(card, today)
+          const rewriting = rewritingId === card.id
+          return (
+            <li key={card.id} className="group p-4">
+              {editingId === card.id ? (
+                <CardForm deckId={deckId} card={card} onDone={() => setEditingId(null)} />
+              ) : (
+                <div className={`flex gap-3 ${rewriting ? "opacity-50" : ""}`}>
+                  <span className="w-5 shrink-0 pt-0.5 text-right text-xs font-semibold tabular-nums text-stone-400">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold break-words">{card.question}</p>
+                    <p className="mt-1 text-sm text-stone-500 break-words">{card.answer}</p>
+                    <span className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${due.className}`}>{due.text}</span>
+                  </div>
+                  <div className="flex shrink-0 items-start gap-0.5 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+                    <IconButton label="Edit card" onClick={() => setEditingId(card.id)} disabled={rewriting}>
+                      <Pencil className="size-4" />
+                    </IconButton>
+                    <IconButton label="Ask the AI for a better card" onClick={() => rewrite(card)} disabled={rewritingId !== null}>
+                      {rewriting ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                    </IconButton>
+                    <IconButton label="Delete card" onClick={() => remove(card)} disabled={rewriting} danger>
+                      <Trash2 className="size-4" />
+                    </IconButton>
+                  </div>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+/** Edits a card, or adds a new one when no card is given. */
+function CardForm({ deckId, card, onDone }: { deckId: number; card?: Card; onDone: () => void }) {
+  const form = useForm({ question: card?.question ?? "", answer: card?.answer ?? "" })
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const options = { preserveScroll: true, onSuccess: onDone }
+    if (card) form.patch(`/sets/${deckId}/cards/${card.id}`, options)
+    else form.post(`/sets/${deckId}/cards`, options)
+  }
+
+  const box = "mt-1.5 w-full resize-y rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <label className="block">
+        <span className="text-sm font-medium text-stone-700">Question</span>
+        <textarea
+          value={form.data.question}
+          onChange={(e) => form.setData("question", e.target.value)}
+          rows={2}
+          maxLength={2000}
+          required
+          autoFocus
+          className={box}
+        />
+        {form.errors.question && <span className="mt-1 block text-xs text-red-600">{form.errors.question}</span>}
+      </label>
+      <label className="block">
+        <span className="text-sm font-medium text-stone-700">Answer</span>
+        <textarea
+          value={form.data.answer}
+          onChange={(e) => form.setData("answer", e.target.value)}
+          rows={3}
+          maxLength={2000}
+          required
+          className={box}
+        />
+        {form.errors.answer && <span className="mt-1 block text-xs text-red-600">{form.errors.answer}</span>}
+      </label>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
+        <Button type="submit" disabled={form.processing || !form.data.question.trim() || !form.data.answer.trim()}>
+          {form.processing ? "Saving…" : card ? "Save card" : "Add card"}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function IconButton({ label, onClick, disabled, danger, children }: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  danger?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className={`rounded-lg p-1.5 text-stone-400 transition disabled:opacity-40 ${danger ? "hover:bg-red-50 hover:text-red-600" : "hover:bg-stone-100 hover:text-stone-900"}`}
+    >
+      {children}
+    </button>
   )
 }
 

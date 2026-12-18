@@ -1,4 +1,17 @@
-export type FlashCard = { id: number; question: string; answer: string }
+export type Rating = "again" | "hard" | "good" | "easy"
+
+export type FlashCard = {
+  id: number
+  question: string
+  answer: string
+  known?: boolean
+  /** When the card is next due for review (spaced repetition). Null until first studied. */
+  due_on?: string | null
+  /** Never studied yet. */
+  new?: boolean
+  /** Days until the card would come back for each rating. */
+  intervals?: Record<Rating, number>
+}
 
 /** A flashcard that flips over in 3D: question on the front, answer on the back. */
 export function FlipCard({ card, flipped, onFlip }: { card: FlashCard; flipped: boolean; onFlip: () => void }) {

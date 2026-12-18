@@ -129,3 +129,39 @@ class FlashcardGeneratorKeyErrorTest < ActiveSupport::TestCase
     assert_match "rejected", message_for(403, "Something else")
   end
 end
+
+class CardRewriterTest < ActiveSupport::TestCase
+  class FakeRewriter < CardRewriter
+    attr_reader :sent
+
+    def initialize(card, reply:)
+      super(card, api_key: "test-key", model: "main-model", fallback_model: "")
+      @reply = reply
+    end
+
+    private
+
+    def post(body, _model)
+      @sent = body
+      { "candidates" => [ { "content" => { "parts" => [ { "text" => @reply } ] } } ] }
+    end
+  end
+
+  setup do
+    @deck = decks(:biology)
+    @deck.update!(source_text: "Photosynthesis happens in the chloroplasts. " * 10)
+    @card = cards(:first)
+  end
+
+  test "returns one new card and tells the AI what to replace and avoid" do
+    @deck.cards.create!(question: "What makes ATP?", answer: "Mitochondria", position: 1)
+    reply = [ { question: "Q1", answer: "A1" }, { question: "Q2", answer: "A2" } ].to_json
+    rewriter = FakeRewriter.new(@card, reply: reply)
+
+    assert_equal({ question: "Q1", answer: "A1" }, rewriter.call)
+    prompt = rewriter.sent.dig(:contents, 0, :parts, 0, :text)
+    assert_includes prompt, "Question: Where does photosynthesis happen?"
+    assert_includes prompt, "- What makes ATP?"
+    assert_includes prompt, "Write 1 new flashcard"
+  end
+end

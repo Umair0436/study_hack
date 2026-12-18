@@ -49,3 +49,32 @@ class StudyControllerTest < ActionDispatch::IntegrationTest
     assert_difference("StudySession.count", -1) { deck.destroy }
   end
 end
+
+class StudyDueModeTest < ActionDispatch::IntegrationTest
+  setup do
+    sign_in_as users(:one)
+    @deck = decks(:biology)
+    @card = cards(:first)
+  end
+
+  test "review mode gives cards that are due or new" do
+    get study_deck_path(@deck, due: 1)
+    assert_equal "due", page_props["mode"]
+    assert_equal [ @card.id ], page_props["cards"].map { it["id"] }
+    assert_equal({ "again" => 0, "hard" => 1, "good" => 1, "easy" => 4 }, page_props["cards"].first["intervals"])
+  end
+
+  test "review mode with nothing due goes back to the deck" do
+    @card.rate!("good")
+    get study_deck_path(@deck, due: 1)
+    assert_redirected_to deck_path(@deck)
+  end
+
+  test "the deck page counts cards due for review and new cards" do
+    get deck_path(@deck)
+    assert_equal [ 0, 1 ], page_props.values_at("due_count", "new_count")
+    @card.update!(known: true, last_studied_at: 2.days.ago, due_on: Date.current)
+    get deck_path(@deck)
+    assert_equal [ 1, 0 ], page_props.values_at("due_count", "new_count")
+  end
+end

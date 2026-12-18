@@ -60,6 +60,26 @@ class ExamPlanTest < ActiveSupport::TestCase
     assert_equal @cards[1], plan.todays_cards.first
   end
 
+  test "known cards due for review are added to today's plan, first" do
+    travel_to @today.noon do
+      @cards.first(6).each { |c| c.update!(known: true, last_studied_at: @today - 3, due_on: @today - 1) }
+      @cards[6].update!(known: true, last_studied_at: @today - 1, due_on: @today + 5)
+      assert_equal 7, plan.goal_today # 6 reviews + 3 to learn / 5 days, rounded up
+      assert_equal @cards.first(6), plan.todays_cards.first(6)
+      assert_equal 7, plan.todays_cards.size
+    end
+  end
+
+  test "a review done today counts as done" do
+    travel_to @today.noon do
+      @cards.first(2).each { |c| c.update!(known: true, last_studied_at: @today - 3, due_on: @today) }
+      @cards.first.rate!("good")
+      assert_equal 1, plan.done_today
+      assert_not_includes plan.todays_cards, @cards.first
+      assert_includes plan.todays_cards, @cards.second
+    end
+  end
+
   test "exam date can't be set in the past" do
     @deck.exam_on = Date.current - 1
     assert_not @deck.valid?

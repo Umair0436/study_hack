@@ -69,11 +69,13 @@ class FlashcardGenerator
 
   def wait(seconds) = sleep(seconds)
 
+  def card_count = CARD_COUNT
+
   def prompt
     <<~PROMPT
       You make study flashcards for a student.
 
-      Read the study material between the <notes> tags and write #{CARD_COUNT} flashcards that cover its most important ideas.
+      Read the study material between the <notes> tags and write #{card_count} flashcards that cover its most important ideas.
 
       Rules:
       - Each question tests one idea and can be answered without seeing the notes.
@@ -152,7 +154,7 @@ class FlashcardGenerator
       question = card["question"].to_s.strip
       answer = card["answer"].to_s.strip
       { question:, answer: } if question.present? && answer.present?
-    end.first(CARD_COUNT)
+    end.first(card_count)
   rescue JSON::ParserError, TypeError
     raise Error, "The AI's reply couldn't be read. Try again."
   end

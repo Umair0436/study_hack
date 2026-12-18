@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Head, Link, router } from "@inertiajs/react"
-import { Check, RotateCcw, X } from "lucide-react"
+import { RotateCcw, X } from "lucide-react"
 import { Button } from "@/components/ui"
-import { FlipCard, type FlashCard } from "@/components/FlipCard"
+import { FlipCard, type FlashCard, type Rating } from "@/components/FlipCard"
 import { sendJSON } from "@/lib/api"
 
 type Props = {
   deck: { id: number; title: string }
   cards: FlashCard[]
-  /** "today" studies just today's cards from the exam plan. */
-  mode: "today" | "all"
+  /** "today" studies just today's cards from the exam plan; "due" the cards due for review. */
+  mode: "today" | "due" | "all"
 }
 
 function shuffle<T>(items: T[]): T[] {
@@ -21,8 +21,26 @@ function shuffle<T>(items: T[]): T[] {
   return copy
 }
 
+const RATINGS: { rating: Rating; label: string; key: string; tone: string }[] = [
+  { rating: "again", label: "Again", key: "1", tone: "text-orange-600" },
+  { rating: "hard", label: "Hard", key: "2", tone: "text-amber-600" },
+  { rating: "good", label: "Good", key: "3", tone: "text-emerald-600" },
+  { rating: "easy", label: "Easy", key: "4", tone: "text-sky-600" },
+]
+
+/** "Now", "1 day", "3 days", "2 wk", "3 mo" — when a card comes back for a rating. */
+function intervalLabel(days: number) {
+  if (days <= 0) return "Now"
+  if (days === 1) return "1 day"
+  if (days < 14) return `${days} days`
+  if (days < 60) return `${Math.round(days / 7)} wk`
+  if (days < 365) return `${Math.round(days / 30)} mo`
+  return "1 yr"
+}
+
 /**
- * Study mode: one card at a time. Cards you didn't know go to the back of the
+ * Study mode: one card at a time. Rate each card Again, Hard, Good or Easy; that decides
+ * when it comes back (spaced repetition). Cards rated Again go to the back of the
  * line and come back until you know them. Ends with a score.
  */
 export default function Study({ deck, cards, mode }: Props) {
@@ -69,15 +87,16 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
   const finished = queue.length === 0
   const knownFirstTry = cards.length - missedIds.size
 
-  // Tell the app whether you knew each card the first time it came up this round.
-  // The exam countdown uses that to work out how ready you are.
+  // Tell the app how well you knew each card the first time it came up this round.
+  // That schedules when the card comes back, and the exam countdown uses it to work out how ready you are.
   const reported = useRef<Set<number>>(new Set())
 
-  const answer = useCallback((knew: boolean) => {
+  const answer = useCallback((rating: Rating) => {
     if (!card) return
+    const knew = rating !== "again"
     if (!reported.current.has(card.id)) {
       reported.current.add(card.id)
-      void sendJSON("POST", `/sets/${deck.id}/cards/${card.id}/review`, { knew })
+      void sendJSON("POST", `/sets/${deck.id}/cards/${card.id}/review`, { rating })
     }
     setFlipped(false)
     if (knew) {
@@ -107,8 +126,10 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
       if (finished) return
       if (e.key === " ") { e.preventDefault(); setFlipped((f) => !f) }
       if (!flipped) return
-      if (e.key === "1" || e.key === "ArrowLeft") answer(false)
-      if (e.key === "2" || e.key === "ArrowRight") answer(true)
+      const picked = RATINGS.find((r) => r.key === e.key)
+      if (picked) answer(picked.rating)
+      if (e.key === "ArrowLeft") answer("again")
+      if (e.key === "ArrowRight") answer("good")
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -154,15 +175,25 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
 
             <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped(!flipped)} />
 
-            <div className="mt-6 h-12">
+            <div className="mt-6 h-14">
               {flipped ? (
-                <div className="grid grid-cols-2 gap-3 animate-fade-up">
-                  <Button variant="secondary" size="lg" onClick={() => answer(false)}>
-                    <X className="size-4 text-orange-600" /> Didn't know
-                  </Button>
-                  <Button size="lg" onClick={() => answer(true)}>
-                    <Check className="size-4" /> Knew it
-                  </Button>
+                <div className="grid grid-cols-4 gap-2 animate-fade-up">
+                  {RATINGS.map((r) => (
+                    <Button
+                      key={r.rating}
+                      variant={r.rating === "good" ? "primary" : "secondary"}
+                      onClick={() => answer(r.rating)}
+                      title={`${r.label} (${r.key})`}
+                      className="h-14 flex-col !gap-0 px-1"
+                    >
+                      <span className={r.rating === "good" ? "" : r.tone}>{r.label}</span>
+                      {card.intervals && (
+                        <span className={`text-[11px] font-medium ${r.rating === "good" ? "text-white/70" : "text-stone-400"}`}>
+                          {missedIds.has(card.id) && r.rating !== "again" ? "Today" : intervalLabel(card.intervals[r.rating])}
+                        </span>
+                      )}
+                    </Button>
+                  ))}
                 </div>
               ) : (
                 <Button variant="secondary" size="lg" className="w-full" onClick={() => setFlipped(true)}>
@@ -171,7 +202,7 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
               )}
             </div>
             <p className="mt-4 hidden text-center text-xs text-stone-400 md:block">
-              Space to flip · ← didn't know · → knew it · Esc to stop
+              Space to flip · 1 again · 2 hard · 3 good · 4 easy · Esc to stop
             </p>
           </div>
         )}
@@ -192,6 +223,7 @@ function Summary({ total, knownFirstTry, missed, deckId, mode, onRestart, onStud
   const percent = Math.round((knownFirstTry / total) * 100)
   const message =
     mode === "today" ? "Today's plan done!" :
+    mode === "due" ? "Reviews done! Cards come back when they're due." :
     percent === 100 ? "Perfect. You know this set." :
     percent >= 70 ? "Nice work. Almost there." :
     percent >= 40 ? "Good start. Go again to lock it in." :
