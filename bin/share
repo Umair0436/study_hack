@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Run StudyHack from this Mac and give it a free public link (Cloudflare quick tunnel).
+# Anyone with the link can use the app while this script is running and the Mac is awake.
+# Stop it with Ctrl+C. The link changes every time you start it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+PORT="${PORT:-3200}"
+
+command -v cloudflared >/dev/null || { echo "Install the tunnel tool first:  brew install cloudflared"; exit 1; }
+[ -f .env ] && [ -f .env.production.local ] || { echo "Missing .env or .env.production.local"; exit 1; }
+
+# Load the Gemini key and the database address without printing them.
+set -a; source .env; source .env.production.local; set +a
+export RAILS_ENV=production PORT
+
+echo "→ Building the app…"
+bin/rails assets:precompile >/dev/null
+
+echo "→ Updating the database…"
+bin/rails db:migrate
+
+echo "→ Starting StudyHack on port $PORT…"
+bin/rails server -p "$PORT" &
+SERVER_PID=$!
+trap 'kill $SERVER_PID 2>/dev/null' EXIT
+
+until curl -s -o /dev/null "http://localhost:$PORT/up" -H "X-Forwarded-Proto: https"; do sleep 1; done
+
+echo "→ Opening the public link. Look for the https://….trycloudflare.com address below and share it."
+cloudflared tunnel --no-autoupdate --url "http://localhost:$PORT"
