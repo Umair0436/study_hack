@@ -10,7 +10,7 @@ class RegistrationsController < InertiaController
   end
 
   def create
-    user = User.new(params.permit(:name, :email_address, :password))
+    user = User.new(params.permit(:name, :email_address, :password, :theme))
 
     if user.save
       start_new_session_for user

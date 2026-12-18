@@ -1,4 +1,6 @@
 class User < ApplicationRecord
+  THEMES = %w[light dark system].freeze
+
   has_secure_password
   has_many :sessions, dependent: :destroy
   has_many :decks, dependent: :destroy
@@ -10,4 +12,5 @@ class User < ApplicationRecord
   validates :email_address, presence: true, uniqueness: true,
             format: { with: URI::MailTo::EMAIL_REGEXP }
   validates :password, length: { minimum: 8 }, allow_nil: true
+  validates :theme, inclusion: { in: THEMES }
 end

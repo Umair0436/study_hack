@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react"
-import { Head, Link, router } from "@inertiajs/react"
-import { AlertCircle, ArrowRight, GraduationCap, ChevronLeft, ChevronRight, FileText, Layers, RotateCcw, Sparkles, Trash2 } from "lucide-react"
+import { Head, Link, router, useForm } from "@inertiajs/react"
+import { AlertCircle, ArrowRight, CalendarDays, CheckCircle2, GraduationCap, ChevronLeft, ChevronRight, FileText, Layers, Pencil, RotateCcw, Sparkles, Trash2 } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
 import { Button, deckColour } from "@/components/ui"
 import { FlipCard, type FlashCard } from "@/components/FlipCard"
+import { countdownLabel, formatExamDate, ReadinessBar, urgencyClass, type ExamPlan } from "@/components/Exam"
 
 type Deck = {
   id: number
@@ -20,7 +21,13 @@ type Card = FlashCard
 
 type LastSession = { total: number; known_first_try: number; percent: number; created_at: string } | null
 
-export default function DeckShow({ deck, cards, last_session }: { deck: Deck; cards: Card[]; last_session: LastSession }) {
+export default function DeckShow({ deck, cards, last_session, exam, today }: {
+  deck: Deck
+  cards: Card[]
+  last_session: LastSession
+  exam: ExamPlan | null
+  today: string
+}) {
   const [generating, setGenerating] = useState(false)
   const colour = deckColour(deck.id)
 
@@ -32,14 +39,14 @@ export default function DeckShow({ deck, cards, last_session }: { deck: Deck; ca
   }, [deck.status])
 
   const generate = () => {
-    router.post(`/decks/${deck.id}/generate`, {}, {
+    router.post(`/sets/${deck.id}/generate`, {}, {
       onStart: () => setGenerating(true),
       onFinish: () => setGenerating(false),
     })
   }
 
   const remove = () => {
-    if (confirm(`Delete "${deck.title}"? This can't be undone.`)) router.delete(`/decks/${deck.id}`)
+    if (confirm(`Delete "${deck.title}"? This can't be undone.`)) router.delete(`/sets/${deck.id}`)
   }
 
   return (
@@ -60,7 +67,7 @@ export default function DeckShow({ deck, cards, last_session }: { deck: Deck; ca
             {cards.length > 0 && <Chip icon={<Layers className="size-3.5" />}>{cards.length} cards</Chip>}
           </div>
         </div>
-        <Button variant="danger" onClick={remove} aria-label="Delete deck" title="Delete deck" className="px-2.5">
+        <Button variant="danger" onClick={remove} aria-label="Delete study set" title="Delete study set" className="px-2.5">
           <Trash2 className="size-4" />
         </Button>
       </div>
@@ -81,6 +88,10 @@ export default function DeckShow({ deck, cards, last_session }: { deck: Deck; ca
         )}
 
         {deck.status === "ready" && cards.length > 0 && (
+          <ExamPanel deckId={deck.id} exam={exam} today={today} />
+        )}
+
+        {deck.status === "ready" && cards.length > 0 && (
           <StudyBanner deckId={deck.id} cardCount={cards.length} last={last_session} />
         )}
 
@@ -89,6 +100,126 @@ export default function DeckShow({ deck, cards, last_session }: { deck: Deck; ca
         )}
       </div>
     </AppLayout>
+  )
+}
+
+function ExamPanel({ deckId, exam, today }: { deckId: number; exam: ExamPlan | null; today: string }) {
+  const [editing, setEditing] = useState(false)
+  const form = useForm({ exam_on: exam?.exam_on ?? "" })
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault()
+    form.patch(`/sets/${deckId}`, { preserveScroll: true, onSuccess: () => setEditing(false) })
+  }
+  const clear = () => router.patch(`/sets/${deckId}`, { exam_on: "" }, { preserveScroll: true })
+
+  const box = "mx-auto mb-4 max-w-xl rounded-2xl bg-white p-5 ring-1 ring-stone-200"
+
+  if (editing) {
+    return (
+      <form onSubmit={save} className={box}>
+        <label className="block">
+          <span className="block text-sm font-semibold">When is your exam?</span>
+          <span className="block text-sm text-stone-500">We'll spread the cards over the days you have left.</span>
+          <input
+            type="date"
+            min={today}
+            value={form.data.exam_on}
+            onChange={(e) => form.setData("exam_on", e.target.value)}
+            required
+            autoFocus
+            className="mt-3 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+          />
+        </label>
+        {form.errors.exam_on && <p className="mt-1.5 text-xs text-red-600">{form.errors.exam_on}</p>}
+        <div className="mt-4 flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={() => { setEditing(false); form.reset(); form.clearErrors() }}>Cancel</Button>
+          <Button type="submit" disabled={form.processing || !form.data.exam_on}>{form.processing ? "Saving…" : "Save date"}</Button>
+        </div>
+      </form>
+    )
+  }
+
+  if (!exam) {
+    return (
+      <div className={`${box} flex items-center gap-4`}>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-600">
+          <CalendarDays className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">Got an exam coming up?</p>
+          <p className="text-sm text-stone-500">Set the date and get a study plan for each day.</p>
+        </div>
+        <Button variant="secondary" onClick={() => setEditing(true)} className="shrink-0">Set exam date</Button>
+      </div>
+    )
+  }
+
+  if (exam.days_left < 0) {
+    return (
+      <div className={`${box} flex flex-wrap items-center gap-4`}>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-600">
+          <CalendarDays className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">Your exam was on {formatExamDate(exam.exam_on)}</p>
+          <p className="text-sm text-stone-500">Hope it went well! Got another one?</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={clear}>Remove</Button>
+          <Button variant="secondary" onClick={() => { form.setData("exam_on", ""); setEditing(true) }}>New date</Button>
+        </div>
+      </div>
+    )
+  }
+
+  const allReady = exam.ready_count === exam.total
+
+  return (
+    <div className={box}>
+      <div className="flex items-center gap-2">
+        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${urgencyClass(exam.days_left)}`}>{countdownLabel(exam.days_left)}</span>
+        <span className="text-sm text-stone-500">{formatExamDate(exam.exam_on)}</span>
+        <button
+          onClick={() => setEditing(true)}
+          aria-label="Change exam date"
+          title="Change exam date"
+          className="ml-auto rounded-lg p-1.5 text-stone-400 transition hover:bg-stone-100 hover:text-stone-900"
+        >
+          <Pencil className="size-4" />
+        </button>
+      </div>
+
+      <div className="mt-4 flex items-end justify-between gap-4">
+        <p className="text-3xl font-bold tracking-tight">{exam.percent_ready}% <span className="text-base font-semibold text-stone-500">ready</span></p>
+        <p className="pb-1 text-sm text-stone-500">You know {exam.ready_count} of {exam.total} cards</p>
+      </div>
+      <ReadinessBar percent={exam.percent_ready} className="mt-2" />
+
+      <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-stone-100 pt-4">
+        {exam.left_today > 0 ? (
+          <>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">Today: {exam.goal_today} card{exam.goal_today === 1 ? "" : "s"}</p>
+              <p className="text-sm text-stone-500">
+                {exam.done_today > 0 ? `${exam.done_today} done, ${exam.left_today} to go.` : "A few minutes a day keeps you on track for exam day."}
+              </p>
+            </div>
+            <Link
+              href={`/sets/${deckId}/study?today=1`}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-black"
+            >
+              Study today's {exam.left_today} <ArrowRight className="size-4" />
+            </Link>
+          </>
+        ) : (
+          <p className="flex items-center gap-2 text-sm font-semibold text-stone-700">
+            <CheckCircle2 className="size-4 text-emerald-600" />
+            {allReady ? "You know every card. A full review before the exam will lock it in." : "Done for today. Come back tomorrow for the next ones."}
+          </p>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -107,7 +238,7 @@ function StudyBanner({ deckId, cardCount, last }: { deckId: number; cardCount: n
         </p>
       </div>
       <Link
-        href={`/decks/${deckId}/study`}
+        href={`/sets/${deckId}/study`}
         className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-black"
       >
         {last ? "Study again" : "Start"} <ArrowRight className="size-4" />

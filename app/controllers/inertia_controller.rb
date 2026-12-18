@@ -3,8 +3,9 @@
 class InertiaController < ApplicationController
   inertia_share do
     {
-      current_user: Current.user&.as_json(only: [ :id, :name, :email_address ]),
+      current_user: Current.user&.as_json(only: [ :id, :name, :email_address, :theme ]),
       decks: Current.user ? deck_summaries : [],
+      deck_count: Current.user ? Current.user.decks.count : 0,
       flash: { notice: flash[:notice], alert: flash[:alert] }.compact
     }
   end
@@ -17,7 +18,8 @@ class InertiaController < ApplicationController
 
     decks.map do |deck|
       { id: deck.id, title: deck.title, status: deck.status, card_count: card_counts[deck.id] || 0,
-        page_count: deck.page_count, created_at: deck.created_at }
+        page_count: deck.page_count, created_at: deck.created_at,
+        exam_days_left: deck.exam_on && (deck.exam_on - Date.current).to_i }
     end
   end
 end

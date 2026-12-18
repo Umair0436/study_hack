@@ -3,13 +3,24 @@ Rails.application.routes.draw do
 
   resource :session, only: %i[ new create destroy ]
   resource :registration, only: %i[ new create ]
-  resource :account, only: %i[ show update ]
-  resources :decks, only: %i[ create show destroy ] do
+  resource :account, only: %i[ show update destroy ] do
+    patch :password
+    patch :email
+    patch :theme
+  end
+  # Old links from before study sets were called that.
+  get "decks(/*rest)", to: redirect { |params, _req| "/sets/#{params[:rest]}".chomp("/") }
+
+  # Shown to students as "study sets", so the addresses say /sets.
+  resources :decks, path: "sets", only: %i[ index create show update destroy ] do
     member do
       post :generate
       get :study
     end
     resources :study_sessions, only: :create
+    resources :cards, only: [] do
+      post :review, on: :member
+    end
   end
 
   # Redirect to localhost from 127.0.0.1 to use same IP address with Vite server

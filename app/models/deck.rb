@@ -11,11 +11,16 @@ class Deck < ApplicationRecord
   validates :title, presence: true, length: { maximum: 120 }
   validates :status, inclusion: { in: STATUSES }
   validate :pdf_is_acceptable, on: :create
+  validate :exam_date_is_sensible, if: :will_save_change_to_exam_on?
 
   scope :recent, -> { order(created_at: :desc) }
 
   def self.uploads_left_today(user)
     [ DAILY_UPLOAD_LIMIT - user.decks.where(created_at: Time.current.all_day).count, 0 ].max
+  end
+
+  def exam_plan
+    ExamPlan.for(self)
   end
 
   def generate_cards_later
@@ -24,6 +29,16 @@ class Deck < ApplicationRecord
   end
 
   private
+
+  def exam_date_is_sensible
+    return if exam_on.nil?
+
+    if exam_on < Date.current
+      errors.add(:exam_on, "Pick today or a day in the future.")
+    elsif exam_on > 2.years.from_now.to_date
+      errors.add(:exam_on, "Pick a date within the next 2 years.")
+    end
+  end
 
   def pdf_is_acceptable
     unless pdf.attached?

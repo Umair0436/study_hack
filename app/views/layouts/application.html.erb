@@ -1,11 +1,15 @@
 <!DOCTYPE html>
-<html>
+<html<% if Current.user %> data-theme="<%= Current.user.theme %>"<% end %>>
   <head>
     <%= inertia_meta_tags(default_title: content_for(:title) || "StudyHack") %>
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <%# Apply the saved light/dark theme before the page draws, so it doesn't flash. %>
+    <%# Apply the saved light/dark theme before the page draws, so it doesn't flash.
+        When logged in, the theme saved on the account wins and is copied into this browser. %>
     <script>
       (function () {
+        var account = document.documentElement.dataset.theme;
+        if (account === "light" || account === "dark") localStorage.setItem("theme", account);
+        else if (account === "system") localStorage.removeItem("theme");
         var t = localStorage.getItem("theme");
         var dark = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.classList.toggle("dark", dark);

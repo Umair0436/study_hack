@@ -92,11 +92,41 @@ class DecksControllerTest < ActionDispatch::IntegrationTest
 
   test "delete your deck" do
     assert_difference("Deck.count", -1) { delete deck_path(decks(:biology)) }
-    assert_redirected_to root_path
+    assert_redirected_to decks_path
   end
 
   test "cannot delete someone else's deck" do
     assert_no_difference("Deck.count") { delete deck_path(decks(:other_users)) }
     assert_response :not_found
+  end
+
+  test "study sets live at /sets" do
+    assert_equal "/sets", decks_path
+    assert_equal "/sets/#{decks(:biology).id}", deck_path(decks(:biology))
+  end
+
+  test "the study sets page lists only your sets with progress" do
+    cards(:first).update!(known: true, last_studied_at: Time.current)
+    get decks_path
+    assert_response :success
+    sets = page_props["sets"]
+    assert_equal [ decks(:biology).id ], sets.map { |s| s["id"] }
+    set = sets.first
+    assert_equal decks(:biology).cards.count, set["card_count"]
+    assert_equal 1, set["known_count"]
+    assert set["last_studied_at"]
+  end
+
+  test "the study sets page needs you to be logged in" do
+    sign_out
+    get decks_path
+    assert_redirected_to new_session_path
+  end
+
+  test "old /decks links go to /sets" do
+    get "/decks/#{decks(:biology).id}/study"
+    assert_redirected_to "/sets/#{decks(:biology).id}/study"
+    get "/decks"
+    assert_redirected_to "/sets"
   end
 end

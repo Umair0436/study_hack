@@ -1,11 +1,12 @@
 import { Head, Link, useForm, usePage } from "@inertiajs/react"
+import { getTheme } from "@/lib/theme"
 import { AuthCard } from "@/components/AuthCard"
 import { Button, ErrorText, Field, PasswordField } from "@/components/ui"
 import type { SharedProps } from "@/types"
 
 export default function Signup() {
   const { flash } = usePage<SharedProps>().props
-  const form = useForm({ name: "", email_address: "", password: "" })
+  const form = useForm({ name: "", email_address: "", password: "", theme: getTheme() })
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()

@@ -21,6 +21,7 @@ export default function Login() {
       <Head title="Log in" />
       <form onSubmit={submit} className="space-y-4">
         <ErrorText>{flash.alert}</ErrorText>
+        {flash.notice && <p className="rounded-xl bg-stone-100 px-3.5 py-2.5 text-sm text-stone-700">{flash.notice}</p>}
         <Field label="Email" type="email" autoComplete="email" required autoFocus
           value={form.data.email_address} error={form.errors.email_address}
           onChange={(e) => form.setData("email_address", e.target.value)} />

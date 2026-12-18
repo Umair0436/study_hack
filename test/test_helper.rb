@@ -19,3 +19,10 @@ module ActiveSupport
     # Add more helper methods to be used by all tests here...
   end
 end
+
+ActiveSupport.on_load(:action_dispatch_integration_test) do
+  # The props Inertia put in the last page that was rendered.
+  def page_props
+    JSON.parse(response.body[%r{<script data-page="app" type="application/json">(.*?)</script>}m, 1])["props"]
+  end
+end

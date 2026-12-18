@@ -3,10 +3,13 @@ import { Head, Link, router } from "@inertiajs/react"
 import { Check, RotateCcw, X } from "lucide-react"
 import { Button } from "@/components/ui"
 import { FlipCard, type FlashCard } from "@/components/FlipCard"
+import { sendJSON } from "@/lib/api"
 
 type Props = {
   deck: { id: number; title: string }
   cards: FlashCard[]
+  /** "today" studies just today's cards from the exam plan. */
+  mode: "today" | "all"
 }
 
 function shuffle<T>(items: T[]): T[] {
@@ -22,7 +25,7 @@ function shuffle<T>(items: T[]): T[] {
  * Study mode: one card at a time. Cards you didn't know go to the back of the
  * line and come back until you know them. Ends with a score.
  */
-export default function Study({ deck, cards }: Props) {
+export default function Study({ deck, cards, mode }: Props) {
   // Which cards this round uses: all of them, or only the ones missed last round.
   const [roundCards, setRoundCards] = useState(cards)
   const [round, setRound] = useState(0)
@@ -34,6 +37,7 @@ export default function Study({ deck, cards }: Props) {
         key={round}
         deck={deck}
         cards={roundCards}
+        mode={mode}
         isFullDeck={roundCards.length === cards.length}
         onRestart={() => {
           setRoundCards(cards)
@@ -48,9 +52,10 @@ export default function Study({ deck, cards }: Props) {
   )
 }
 
-function StudyRound({ deck, cards, isFullDeck, onRestart, onStudyMissed }: {
+function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }: {
   deck: Props["deck"]
   cards: FlashCard[]
+  mode: Props["mode"]
   isFullDeck: boolean
   onRestart: () => void
   onStudyMissed: (missed: FlashCard[]) => void
@@ -64,8 +69,16 @@ function StudyRound({ deck, cards, isFullDeck, onRestart, onStudyMissed }: {
   const finished = queue.length === 0
   const knownFirstTry = cards.length - missedIds.size
 
+  // Tell the app whether you knew each card the first time it came up this round.
+  // The exam countdown uses that to work out how ready you are.
+  const reported = useRef<Set<number>>(new Set())
+
   const answer = useCallback((knew: boolean) => {
     if (!card) return
+    if (!reported.current.has(card.id)) {
+      reported.current.add(card.id)
+      void sendJSON("POST", `/sets/${deck.id}/cards/${card.id}/review`, { knew })
+    }
     setFlipped(false)
     if (knew) {
       setDoneIds((ids) => new Set(ids).add(card.id))
@@ -75,22 +88,22 @@ function StudyRound({ deck, cards, isFullDeck, onRestart, onStudyMissed }: {
       // Put it at the back so it comes up again later in this round.
       setQueue((q) => [...q.slice(1), q[0]])
     }
-  }, [card])
+  }, [card, deck.id])
 
-  // Save the score once, when a full-deck round ends.
+  // Save the score once, when a round through the whole deck ends.
   const saved = useRef(false)
   useEffect(() => {
-    if (!finished || saved.current || !isFullDeck) return
+    if (!finished || saved.current || !isFullDeck || mode !== "all") return
     saved.current = true
-    router.post(`/decks/${deck.id}/study_sessions`, { total: cards.length, known_first_try: knownFirstTry }, {
+    router.post(`/sets/${deck.id}/study_sessions`, { total: cards.length, known_first_try: knownFirstTry }, {
       preserveState: true,
       preserveScroll: true,
     })
-  }, [finished, isFullDeck, deck.id, cards.length, knownFirstTry])
+  }, [finished, isFullDeck, mode, deck.id, cards.length, knownFirstTry])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") router.visit(`/decks/${deck.id}`)
+      if (e.key === "Escape") router.visit(`/sets/${deck.id}`)
       if (finished) return
       if (e.key === " ") { e.preventDefault(); setFlipped((f) => !f) }
       if (!flipped) return
@@ -108,7 +121,7 @@ function StudyRound({ deck, cards, isFullDeck, onRestart, onStudyMissed }: {
     <>
       <header className="mx-auto flex w-full max-w-xl items-center gap-4 px-5 pt-6">
         <Link
-          href={`/decks/${deck.id}`}
+          href={`/sets/${deck.id}`}
           aria-label="Stop studying"
           title="Stop studying (Esc)"
           className="rounded-lg p-1.5 text-stone-400 transition hover:bg-stone-100 hover:text-stone-900"
@@ -128,6 +141,7 @@ function StudyRound({ deck, cards, isFullDeck, onRestart, onStudyMissed }: {
             knownFirstTry={knownFirstTry}
             missed={missedCards}
             deckId={deck.id}
+            mode={mode}
             onRestart={onRestart}
             onStudyMissed={() => onStudyMissed(missedCards)}
           />
@@ -166,7 +180,8 @@ function StudyRound({ deck, cards, isFullDeck, onRestart, onStudyMissed }: {
   )
 }
 
-function Summary({ total, knownFirstTry, missed, deckId, onRestart, onStudyMissed }: {
+function Summary({ total, knownFirstTry, missed, deckId, mode, onRestart, onStudyMissed }: {
+  mode: Props["mode"]
   total: number
   knownFirstTry: number
   missed: FlashCard[]
@@ -176,7 +191,8 @@ function Summary({ total, knownFirstTry, missed, deckId, onRestart, onStudyMisse
 }) {
   const percent = Math.round((knownFirstTry / total) * 100)
   const message =
-    percent === 100 ? "Perfect. You know this deck." :
+    mode === "today" ? "Today's plan done!" :
+    percent === 100 ? "Perfect. You know this set." :
     percent >= 70 ? "Nice work. Almost there." :
     percent >= 40 ? "Good start. Go again to lock it in." :
     "Tough one. Another round will help."
@@ -212,8 +228,8 @@ function Summary({ total, knownFirstTry, missed, deckId, onRestart, onStudyMisse
         <Button variant={missed.length > 0 ? "secondary" : "primary"} size="lg" onClick={onRestart}>
           <RotateCcw className="size-4" /> Study again
         </Button>
-        <Link href={`/decks/${deckId}`} className="inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold text-stone-600 hover:bg-stone-100">
-          Back to deck
+        <Link href={`/sets/${deckId}`} className="inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold text-stone-600 hover:bg-stone-100">
+          Back to set
         </Link>
       </div>
     </div>

@@ -19,6 +19,30 @@ class DecksController < InertiaController
     redirect_to deck_path(deck)
   end
 
+  # Every study set, newest first, with how far along you are in each.
+  def index
+    decks = Current.user.decks.recent.to_a
+    ids = decks.map(&:id)
+    card_counts = Card.unscoped.where(deck_id: ids).group(:deck_id).count
+    known_counts = Card.unscoped.where(deck_id: ids, known: true).group(:deck_id).count
+    last_studied = Card.unscoped.where(deck_id: ids).group(:deck_id).maximum(:last_studied_at)
+
+    render inertia: "decks/Index", props: {
+      sets: decks.map do |deck|
+        cards = card_counts[deck.id] || 0
+        {
+          id: deck.id, title: deck.title, status: deck.status, card_count: cards,
+          page_count: deck.page_count, created_at: deck.created_at,
+          known_count: known_counts[deck.id] || 0,
+          percent_known: cards.zero? ? 0 : ((known_counts[deck.id] || 0) * 100.0 / cards).round,
+          last_studied_at: last_studied[deck.id],
+          exam_on: deck.exam_on,
+          exam_days_left: deck.exam_on && (deck.exam_on - Date.current).to_i
+        }
+      end
+    }
+  end
+
   def show
     deck = Current.user.decks.find(params[:id])
 
@@ -33,18 +57,37 @@ class DecksController < InertiaController
         text_preview: deck.source_text.to_s.first(1200),
         created_at: deck.created_at
       },
-      cards: card_props(deck),
-      last_session: last_session_props(deck)
+      cards: card_props(deck.cards),
+      last_session: last_session_props(deck),
+      exam: deck.exam_plan,
+      today: Date.current
     }
+  end
+
+  # Sets or clears the exam date.
+  def update
+    deck = Current.user.decks.find(params[:id])
+
+    if deck.update(exam_on: params[:exam_on].presence)
+      redirect_to deck_path(deck), notice: deck.exam_on ? "Exam date saved. Here's your plan." : "Exam date removed."
+    else
+      redirect_to deck_path(deck), inertia: { errors: { exam_on: deck.errors[:exam_on].first } }
+    end
   end
 
   def study
     deck = Current.user.decks.find(params[:id])
     return redirect_to deck_path(deck) if deck.cards.empty? || deck.status != "ready"
 
+    # ?today=1 studies just today's cards from the exam plan.
+    plan = deck.exam_plan if params[:today].present?
+    cards = plan ? plan.todays_cards : deck.cards
+    return redirect_to deck_path(deck), notice: "You've done today's cards. See you tomorrow!" if cards.empty?
+
     render inertia: "decks/Study", props: {
       deck: { id: deck.id, title: deck.title },
-      cards: card_props(deck)
+      cards: card_props(cards),
+      mode: plan ? "today" : "all"
     }
   end
 
@@ -56,13 +99,13 @@ class DecksController < InertiaController
 
   def destroy
     Current.user.decks.find(params[:id]).destroy
-    redirect_to root_path, notice: "Deck deleted."
+    redirect_to decks_path, notice: "Study set deleted."
   end
 
   private
 
-  def card_props(deck)
-    deck.cards.map { |c| { id: c.id, question: c.question, answer: c.answer } }
+  def card_props(cards)
+    cards.map { |c| { id: c.id, question: c.question, answer: c.answer, known: c.known } }
   end
 
   def last_session_props(deck)
@@ -73,9 +116,9 @@ class DecksController < InertiaController
   end
 
   def title_from(file)
-    return "Untitled deck" unless file.respond_to?(:original_filename)
+    return "Untitled set" unless file.respond_to?(:original_filename)
 
-    File.basename(file.original_filename.to_s, ".*").tr("_-", "  ").squish.first(120).presence || "Untitled deck"
+    File.basename(file.original_filename.to_s, ".*").tr("_-", "  ").squish.first(120).presence || "Untitled set"
   end
 
   def upload_error(message)

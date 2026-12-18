@@ -16,6 +16,11 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "sara@example.com", User.last.email_address
   end
 
+  test "create keeps the theme picked in this browser" do
+    post registration_path, params: { name: "Sara", email_address: "sara@example.com", password: "longenough", theme: "dark" }
+    assert_equal "dark", User.last.theme
+  end
+
   test "create rejects a short password" do
     assert_no_difference("User.count") do
       post registration_path, params: { name: "Sara", email_address: "sara@example.com", password: "short" }

@@ -44,7 +44,7 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
   }
 
   const submit = () => {
-    if (file) form.post("/decks", { forceFormData: true })
+    if (file) form.post("/sets", { forceFormData: true })
   }
 
   const size = file
@@ -52,8 +52,8 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
     : ""
 
   return (
-    <div>
-      <input ref={input} type="file" accept={ACCEPTED.map((e) => `.${e}`).join(",")} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+    <div id="upload" className="scroll-mt-28">
+      <input ref={input} id="upload-file" type="file" accept={ACCEPTED.map((e) => `.${e}`).join(",")} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
 
       {!file ? (
         <button
