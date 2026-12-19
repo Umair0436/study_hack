@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -94,6 +94,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 
+  create_table "study_days", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.date "day", null: false
+    t.integer "cards_count", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "day"], name: "index_study_days_on_user_id_and_day", unique: true
+    t.index ["user_id"], name: "index_study_days_on_user_id"
+  end
+
   create_table "study_sessions", force: :cascade do |t|
     t.bigint "deck_id", null: false
     t.integer "total", null: false
@@ -110,6 +120,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.datetime "updated_at", null: false
     t.string "name"
     t.string "theme", default: "system", null: false
+    t.boolean "daily_reminders", default: true, null: false
+    t.date "reminder_sent_on"
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
   end
 
@@ -118,5 +130,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
   add_foreign_key "cards", "decks"
   add_foreign_key "decks", "users"
   add_foreign_key "sessions", "users"
+  add_foreign_key "study_days", "users", on_delete: :cascade
   add_foreign_key "study_sessions", "decks", on_delete: :cascade
 end

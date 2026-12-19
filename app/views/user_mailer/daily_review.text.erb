@@ -1,0 +1,11 @@
+Hi <%= @first_name %>, you have <%= pluralize(@review.total, "card") %> to review today.
+
+A few minutes now keeps them in your memory<% if @review.streak > 1 %>, and keeps your <%= @review.streak %>-day streak going<% end %>.
+
+<% @review.items.first(5).each do |item| %>
+- <%= item.deck.title %>: <%= pluralize(item.count, "card") %>
+<% end %>
+
+Start studying: <%= @url %>
+
+Turn off daily reminders: <%= @off_url %>

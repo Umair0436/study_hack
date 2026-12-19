@@ -47,6 +47,7 @@ class CardsController < InertiaController
     return head :unprocessable_entity unless Card::RATINGS.include?(rating)
 
     @card.rate!(rating)
+    StudyDay.record!(Current.user)
     head :no_content
   end
 

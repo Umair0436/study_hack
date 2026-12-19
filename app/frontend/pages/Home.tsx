@@ -1,5 +1,5 @@
 import { Head, Link, usePage } from "@inertiajs/react"
-import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react"
+import { ArrowRight, CheckCircle2, Flame, Loader2 } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
 import { PdfUploader } from "@/components/PdfUploader"
 import { NewSetButton } from "@/components/NewSetButton"
@@ -16,7 +16,14 @@ const STEPS = [
 
 type UpcomingExam = ExamPlan & { id: number; title: string }
 
-export default function Home({ uploads_left, exams }: { uploads_left: number; exams: UpcomingExam[] }) {
+type DailyReview = {
+  total: number
+  streak: number
+  studied_today: boolean
+  items: { id: number; title: string; count: number; mode: "today" | "due" }[]
+}
+
+export default function Home({ uploads_left, exams, review }: { uploads_left: number; exams: UpcomingExam[]; review: DailyReview }) {
   const { current_user, decks } = usePage<SharedProps>().props
   const firstName = current_user?.name.split(" ")[0]
 
@@ -35,6 +42,8 @@ export default function Home({ uploads_left, exams }: { uploads_left: number; ex
       </div>
 
       <div className="mx-auto max-w-4xl">
+
+      {decks.length > 0 && <TodayPanel review={review} />}
 
       {exams.length > 0 && <UpcomingExams exams={exams} />}
 
@@ -125,6 +134,69 @@ function UpcomingExams({ exams }: { exams: UpcomingExam[] }) {
           </Link>
         ))}
       </div>
+    </section>
+  )
+}
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`
+}
+
+/** Today's reviews across every study set, plus the study streak. */
+function TodayPanel({ review }: { review: DailyReview }) {
+  const { total, streak, studied_today, items } = review
+  const first = items[0]
+
+  return (
+    <section className="mb-10 overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200/70" aria-labelledby="today-heading">
+      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">Today</p>
+          <h2 id="today-heading" className="mt-1 text-2xl font-bold tracking-tight">
+            {total > 0 ? <>{plural(total, "card")} to review</> : studied_today ? "All caught up for today" : "Nothing due today"}
+          </h2>
+          <p className="mt-1 text-sm text-stone-500">
+            {total > 0
+              ? "A few minutes now keeps them in your memory."
+              : studied_today ? "Nice work. Come back tomorrow to keep it going." : "New reviews show up here when cards are due."}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold ${
+              streak > 0 ? "bg-orange-100 text-orange-700" : "bg-stone-100 text-stone-500"
+            }`}
+            title={streak > 0 && !studied_today ? "Study today to keep your streak" : undefined}
+          >
+            <Flame className="size-4" /> {streak > 0 ? `${plural(streak, "day")} streak` : "No streak yet"}
+          </span>
+          {first && (
+            <Link
+              href={`/sets/${first.id}/study?${first.mode}=1`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-stone-700"
+            >
+              Start <ArrowRight className="size-4" />
+            </Link>
+          )}
+        </div>
+      </div>
+      {items.length > 0 && (
+        <ul className="divide-y divide-stone-100 border-t border-stone-100">
+          {items.map((item) => (
+            <li key={item.id}>
+              <Link
+                href={`/sets/${item.id}/study?${item.mode}=1`}
+                className="group flex items-center gap-3 px-5 py-3 text-sm transition hover:bg-stone-50"
+              >
+                <span className={`size-2 shrink-0 rounded-full ${deckColour(item.id).solid}`} />
+                <span className="min-w-0 flex-1 truncate font-medium text-stone-900">{item.title}</span>
+                <span className="text-stone-500">{plural(item.count, "card")}</span>
+                <ArrowRight className="size-4 text-stone-400 transition group-hover:translate-x-0.5 group-hover:text-stone-900" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

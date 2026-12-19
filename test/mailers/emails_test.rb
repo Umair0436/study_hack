@@ -27,4 +27,15 @@ class EmailsTest < ActionMailer::TestCase
     assert_match "042917", mail.html_part.body.to_s
     assert_match "Hi Sara,", mail.text_part.body.to_s
   end
+
+  test "daily review email lists due cards and has a working turn-off link" do
+    user = users(:one)
+    cards(:first).update!(known: true, last_studied_at: 3.days.ago, due_on: Date.current)
+    mail = UserMailer.daily_review(user)
+    assert_equal "1 card to review today", mail.subject
+    assert_match "Biology notes", mail.html_part.body.to_s
+    token = mail.text_part.body.to_s[%r{/reminders/off\?token=(\S+)}, 1]
+    assert_equal user, User.find_by_token_for(:reminders_off, CGI.unescape(token))
+    assert mail["List-Unsubscribe"].present?
+  end
 end

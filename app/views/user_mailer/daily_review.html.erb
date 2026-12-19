@@ -1,0 +1,26 @@
+<div style="font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px; color: #1c1917;">
+  <p style="font-size: 18px; font-weight: 700; margin: 0 0 24px;">StudyHack</p>
+  <p style="font-size: 22px; font-weight: 700; margin: 0 0 12px;">Hi <%= @first_name %>, you have <%= pluralize(@review.total, "card") %> to review today</p>
+  <p style="font-size: 16px; line-height: 1.5; margin: 0 0 20px;">
+    A few minutes now keeps them in your memory<% if @review.streak > 1 %>, and keeps your <strong><%= @review.streak %>-day streak</strong> going<% end %>.
+  </p>
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin: 0 0 24px; font-size: 15px; line-height: 1.5;">
+    <% @review.items.first(5).each do |item| %>
+      <tr>
+        <td style="padding: 8px 0; border-top: 1px solid #e7e5e4;">
+          <%= item.deck.title %>
+          <% if item.deck.exam_on && item.deck.exam_on >= @review.today %>
+            <span style="color: #78716c;">· exam <%= item.deck.exam_on == @review.today ? "today" : "in #{pluralize((item.deck.exam_on - @review.today).to_i, "day")}" %></span>
+          <% end %>
+        </td>
+        <td style="padding: 8px 0; border-top: 1px solid #e7e5e4; text-align: right; white-space: nowrap; font-weight: 600;"><%= pluralize(item.count, "card") %></td>
+      </tr>
+    <% end %>
+  </table>
+  <p style="margin: 0 0 24px;">
+    <a href="<%= @url %>" style="display: inline-block; background: #1c1917; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 20px; border-radius: 12px;">Start studying</a>
+  </p>
+  <p style="font-size: 13px; line-height: 1.5; color: #78716c; margin: 0;">
+    You get this when cards are due. <a href="<%= @off_url %>" style="color: #78716c;">Turn off daily reminders</a>.
+  </p>
+</div>

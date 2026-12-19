@@ -7,6 +7,7 @@ class AccountsController < InertiaController
   def show
     render inertia: "Account", props: {
       theme: Current.user.theme,
+      daily_reminders: Current.user.daily_reminders,
       uploads_left: Deck.uploads_left_today(Current.user),
       upload_limit: Deck::DAILY_UPLOAD_LIMIT
     }
@@ -48,6 +49,11 @@ class AccountsController < InertiaController
     else
       head :unprocessable_entity
     end
+  end
+
+  def reminders
+    Current.user.update!(daily_reminders: ActiveModel::Type::Boolean.new.cast(params[:daily_reminders]) || false)
+    head :no_content
   end
 
   def destroy

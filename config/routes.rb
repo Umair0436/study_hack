@@ -12,7 +12,12 @@ Rails.application.routes.draw do
     patch :password
     patch :email
     patch :theme
+    patch :reminders
   end
+  # The turn-off link in the daily reminder email.
+  get "reminders/off", to: "reminders#show", as: :reminders_off
+  post "reminders/off", to: "reminders#destroy"
+
   # Old links from before study sets were called that.
   get "decks(/*rest)", to: redirect { |params, _req| "/sets/#{params[:rest]}".chomp("/") }
 

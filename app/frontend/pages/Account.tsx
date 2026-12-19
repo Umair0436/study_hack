@@ -14,7 +14,7 @@ const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
   { value: "system", label: "System", icon: Monitor },
 ]
 
-type Props = { theme: Theme; uploads_left: number; upload_limit: number }
+type Props = { theme: Theme; daily_reminders: boolean; uploads_left: number; upload_limit: number }
 
 /** One row of the settings card: title and hint on the left, the controls on the right. */
 function Section({ title, hint, danger = false, children }: { title: string; hint?: string; danger?: boolean; children: ReactNode }) {
@@ -29,7 +29,7 @@ function Section({ title, hint, danger = false, children }: { title: string; hin
   )
 }
 
-export default function Account({ theme: savedTheme, uploads_left, upload_limit }: Props) {
+export default function Account({ theme: savedTheme, daily_reminders, uploads_left, upload_limit }: Props) {
   const { current_user, flash } = usePage<SharedProps>().props
 
   return (
@@ -48,6 +48,7 @@ export default function Account({ theme: savedTheme, uploads_left, upload_limit 
           <EmailSection email={current_user?.email_address ?? ""} />
           <PasswordSection />
           <AppearanceSection saved={savedTheme} />
+          <RemindersSection saved={daily_reminders} />
           <UsageSection left={uploads_left} limit={upload_limit} />
           <DeleteSection />
         </div>
@@ -222,6 +223,38 @@ function AppearanceSection({ saved }: { saved: Theme }) {
         ))}
       </div>
       {failed && <p className="mt-3 text-xs text-red-600">Couldn't save this to your account. It still applies in this browser.</p>}
+    </Section>
+  )
+}
+
+function RemindersSection({ saved }: { saved: boolean }) {
+  const [on, setOn] = useState(saved)
+  const [failed, setFailed] = useState(false)
+
+  const toggle = async () => {
+    const next = !on
+    setOn(next)
+    const ok = await sendJSON("PATCH", "/account/reminders", { daily_reminders: next })
+    setFailed(!ok)
+    if (!ok) setOn(!next)
+  }
+
+  return (
+    <Section title="Daily reminders" hint="One email on days you have cards to review and haven't studied yet.">
+      <label className="flex cursor-pointer items-center justify-between gap-4">
+        <span className="text-sm font-medium">Email me when cards are due</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label="Daily reminder emails"
+          onClick={toggle}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? "bg-stone-900" : "bg-stone-300"}`}
+        >
+          <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : ""}`} />
+        </button>
+      </label>
+      {failed && <p className="mt-3 text-xs text-red-600">Couldn't save that. Try again.</p>}
     </Section>
   )
 }
