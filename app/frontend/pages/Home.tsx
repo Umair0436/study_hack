@@ -1,5 +1,5 @@
 import { Head, Link, usePage } from "@inertiajs/react"
-import { ArrowRight, Brain, CheckCircle2, FileUp, Loader2, Sparkles } from "lucide-react"
+import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
 import { PdfUploader } from "@/components/PdfUploader"
 import { NewSetButton } from "@/components/NewSetButton"
@@ -9,9 +9,9 @@ import { greeting } from "@/lib/greeting"
 import type { SharedProps } from "@/types"
 
 const STEPS = [
-  { icon: FileUp, title: "Upload", text: "Drop in your notes or slides." },
-  { icon: Sparkles, title: "AI writes cards", text: "Questions from your own notes." },
-  { icon: Brain, title: "Study", text: "Flip, test yourself, remember." },
+  { title: "Upload your notes", text: "PDFs, slides or docs. Just drop them in." },
+  { title: "Get flashcards", text: "Your notes become cards in seconds." },
+  { title: "Study & remember", text: "Flip, test yourself and review on time." },
 ]
 
 type UpcomingExam = ExamPlan & { id: number; title: string }
@@ -40,19 +40,18 @@ export default function Home({ uploads_left, exams }: { uploads_left: number; ex
 
       <PdfUploader uploadsLeft={uploads_left} />
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
-        {STEPS.map(({ icon: Icon, title, text }, i) => (
-          <div key={title} className="flex items-start gap-3 rounded-2xl bg-white p-4 ring-1 ring-stone-200/70">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-600">
-              <Icon className="size-4.5" />
-            </span>
-            <div>
-              <p className="text-sm font-semibold"><span className="text-stone-400">{i + 1}.</span> {title}</p>
-              <p className="text-sm text-stone-500">{text}</p>
-            </div>
-          </div>
-        ))}
-      </div>
+      <section className="mt-10">
+        <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">How it works</p>
+        <ol className="mt-4 grid gap-6 sm:grid-cols-3 sm:gap-8">
+          {STEPS.map(({ title, text }, i) => (
+            <li key={title} className="border-t-2 border-stone-900 pt-4">
+              <span className="text-sm font-bold tabular-nums text-stone-400">0{i + 1}</span>
+              <p className="mt-1 text-lg font-bold tracking-tight text-stone-900">{title}</p>
+              <p className="mt-1 text-sm leading-relaxed text-stone-500">{text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       {decks.length > 0 && (
         <section className="mt-14">
