@@ -21,11 +21,11 @@ function shuffle<T>(items: T[]): T[] {
   return copy
 }
 
-const RATINGS: { rating: Rating; label: string; key: string; tone: string }[] = [
-  { rating: "again", label: "Again", key: "1", tone: "text-orange-600" },
-  { rating: "hard", label: "Hard", key: "2", tone: "text-amber-600" },
-  { rating: "good", label: "Good", key: "3", tone: "text-emerald-600" },
-  { rating: "easy", label: "Easy", key: "4", tone: "text-sky-600" },
+// Two simple choices. Behind the scenes "Knew it" counts as good and "Didn't know" as again,
+// and the app works out when each card comes back.
+const CHOICES: { rating: Rating; label: string; key: string }[] = [
+  { rating: "again", label: "Didn't know", key: "1" },
+  { rating: "good", label: "Knew it", key: "2" },
 ]
 
 /** "Now", "1 day", "3 days", "2 wk", "3 mo" — when a card comes back for a rating. */
@@ -39,9 +39,9 @@ function intervalLabel(days: number) {
 }
 
 /**
- * Study mode: one card at a time. Rate each card Again, Hard, Good or Easy; that decides
- * when it comes back (spaced repetition). Cards rated Again go to the back of the
- * line and come back until you know them. Ends with a score.
+ * Study mode: one card at a time. Say whether you knew it; that decides when it comes back
+ * (spaced repetition). Cards you didn't know go to the back of the line and come back
+ * until you know them. Ends with a score.
  */
 export default function Study({ deck, cards, mode }: Props) {
   // Which cards this round uses: all of them, or only the ones missed last round.
@@ -126,7 +126,7 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
       if (finished) return
       if (e.key === " ") { e.preventDefault(); setFlipped((f) => !f) }
       if (!flipped) return
-      const picked = RATINGS.find((r) => r.key === e.key)
+      const picked = CHOICES.find((r) => r.key === e.key)
       if (picked) answer(picked.rating)
       if (e.key === "ArrowLeft") answer("again")
       if (e.key === "ArrowRight") answer("good")
@@ -177,23 +177,27 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
 
             <div className="mt-6 h-14">
               {flipped ? (
-                <div className="grid grid-cols-4 gap-2 animate-fade-up">
-                  {RATINGS.map((r) => (
-                    <Button
-                      key={r.rating}
-                      variant={r.rating === "good" ? "primary" : "secondary"}
-                      onClick={() => answer(r.rating)}
-                      title={`${r.label} (${r.key})`}
-                      className="h-14 flex-col !gap-0 px-1"
-                    >
-                      <span className={r.rating === "good" ? "" : r.tone}>{r.label}</span>
-                      {card.intervals && (
-                        <span className={`text-[11px] font-medium ${r.rating === "good" ? "text-white/70" : "text-stone-400"}`}>
-                          {missedIds.has(card.id) && r.rating !== "again" ? "Today" : intervalLabel(card.intervals[r.rating])}
-                        </span>
-                      )}
-                    </Button>
-                  ))}
+                <div className="grid grid-cols-2 gap-3 animate-fade-up">
+                  {CHOICES.map((c) => {
+                    const knew = c.rating === "good"
+                    const days = card.intervals?.[c.rating]
+                    return (
+                      <Button
+                        key={c.rating}
+                        variant={knew ? "primary" : "secondary"}
+                        onClick={() => answer(c.rating)}
+                        title={`${c.label} (${c.key})`}
+                        className="h-14 flex-col !gap-0 px-2"
+                      >
+                        <span className={knew ? "" : "text-orange-600"}>{c.label}</span>
+                        {days !== undefined && (
+                          <span className={`text-[11px] font-medium ${knew ? "text-white/70" : "text-stone-400"}`}>
+                            {!knew ? "Comes back soon" : missedIds.has(card.id) ? "Got it this time" : `Next in ${intervalLabel(days)}`}
+                          </span>
+                        )}
+                      </Button>
+                    )
+                  })}
                 </div>
               ) : (
                 <Button variant="secondary" size="lg" className="w-full" onClick={() => setFlipped(true)}>
@@ -202,7 +206,7 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
               )}
             </div>
             <p className="mt-4 hidden text-center text-xs text-stone-400 md:block">
-              Space to flip · 1 again · 2 hard · 3 good · 4 easy · Esc to stop
+              Space to flip · 1 or ← didn't know · 2 or → knew it · Esc to stop
             </p>
           </div>
         )}
