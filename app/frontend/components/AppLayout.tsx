@@ -102,7 +102,7 @@ export function AppLayout({ children, activeDeckId, wide = false }: { children: 
       {/* Pinned to the left: it never scrolls with the page. */}
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-[272px] border-r border-stone-200/70 bg-stone-100/80 backdrop-blur md:block">{sidebar}</aside>
 
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-stone-200/70 bg-white/80 px-4 py-3 backdrop-blur md:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-stone-200/70 bg-white px-4 py-3 md:hidden">
         <Logo />
         <div className="flex items-center gap-2">
           <ProfileMenu />
@@ -126,7 +126,7 @@ export function AppLayout({ children, activeDeckId, wide = false }: { children: 
 
       <div className="md:pl-[272px]">
         {/* Top bar that stays put while the page scrolls (desktop). */}
-        <header className="sticky top-0 z-10 hidden items-center justify-between border-b border-stone-200/60 bg-paper/80 px-12 py-4 backdrop-blur md:flex">
+        <header className="sticky top-0 z-10 hidden items-center justify-between border-b border-stone-200/60 bg-paper px-12 py-4 md:flex">
           <p className="text-xl font-bold tracking-tight text-stone-900">{firstName && greeting(firstName)}</p>
           <ProfileMenu />
         </header>

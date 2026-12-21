@@ -10,13 +10,16 @@ class Deck < ApplicationRecord
 
   validates :title, presence: true, length: { maximum: 120 }
   validates :status, inclusion: { in: STATUSES }
-  validate :pdf_is_acceptable, on: :create
+  validate :pdf_is_acceptable, on: :create, unless: :pasted?
   validate :exam_date_is_sensible, if: :will_save_change_to_exam_on?
+  validates :card_count, numericality: { only_integer: true, in: 1..FlashcardGenerator::MAX_CARDS,
+                                         message: "Pick between 1 and #{FlashcardGenerator::MAX_CARDS} cards." }, allow_nil: true
 
   scope :recent, -> { order(created_at: :desc) }
 
+  # Counted by the UTC day, not the student's time zone, so changing the browser's zone can't free up uploads.
   def self.uploads_left_today(user)
-    [ DAILY_UPLOAD_LIMIT - user.decks.where(created_at: Time.current.all_day).count, 0 ].max
+    [ DAILY_UPLOAD_LIMIT - user.decks.where(pasted: false, created_at: Time.now.utc.all_day).count, 0 ].max
   end
 
   def exam_plan

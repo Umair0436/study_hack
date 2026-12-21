@@ -1,7 +1,9 @@
+import { useState } from "react"
 import { Head, Link, usePage } from "@inertiajs/react"
 import { ArrowRight, CheckCircle2, Flame, Loader2 } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
 import { PdfUploader } from "@/components/PdfUploader"
+import { ImportCards } from "@/components/ImportCards"
 import { NewSetButton } from "@/components/NewSetButton"
 import { deckColour } from "@/components/ui"
 import { countdownLabel, formatExamDate, ReadinessBar, urgencyClass, type ExamPlan } from "@/components/Exam"
@@ -20,6 +22,9 @@ type DailyReview = {
   total: number
   streak: number
   studied_today: boolean
+  done_today: number
+  goal: number
+  goal_reached: boolean
   items: { id: number; title: string; count: number; mode: "today" | "due" }[]
 }
 
@@ -48,6 +53,7 @@ export default function Home({ uploads_left, exams, review }: { uploads_left: nu
       {exams.length > 0 && <UpcomingExams exams={exams} />}
 
       <PdfUploader uploadsLeft={uploads_left} />
+      <PasteNewSet />
 
       <section className="mt-10">
         <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">How it works</p>
@@ -144,24 +150,28 @@ function plural(n: number, word: string) {
 
 /** Today's reviews across every study set, plus the study streak. */
 function TodayPanel({ review }: { review: DailyReview }) {
-  const { total, streak, studied_today, items } = review
+  const { total, streak, studied_today, done_today, goal, goal_reached, items } = review
   const first = items[0]
+
+  const heading = goal_reached
+    ? "Done for today 🎉"
+    : total > 0 ? <>{plural(total, "card")} to review</> : studied_today ? "All caught up for today" : "Nothing due today"
+  const subtext = goal_reached
+    ? `You reviewed ${plural(done_today, "card")} and hit your goal. See you tomorrow!`
+    : total > 0
+      ? done_today > 0 ? `${done_today} of ${goal} done. Keep going!` : "A few minutes now keeps them in your memory."
+      : studied_today ? "Nice work. Come back tomorrow to keep it going." : "New reviews show up here when cards are due."
 
   return (
     <section className="mb-10 overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200/70" aria-labelledby="today-heading">
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">Today</p>
-          <h2 id="today-heading" className="mt-1 text-2xl font-bold tracking-tight">
-            {total > 0 ? <>{plural(total, "card")} to review</> : studied_today ? "All caught up for today" : "Nothing due today"}
-          </h2>
-          <p className="mt-1 text-sm text-stone-500">
-            {total > 0
-              ? "A few minutes now keeps them in your memory."
-              : studied_today ? "Nice work. Come back tomorrow to keep it going." : "New reviews show up here when cards are due."}
-          </p>
+          <h2 id="today-heading" className="mt-1 text-2xl font-bold tracking-tight">{heading}</h2>
+          <p className="mt-1 text-sm text-stone-500">{subtext}</p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
+          <GoalRing done={done_today} goal={goal} />
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold ${
               streak > 0 ? "bg-orange-100 text-orange-700" : "bg-stone-100 text-stone-500"
@@ -170,7 +180,7 @@ function TodayPanel({ review }: { review: DailyReview }) {
           >
             <Flame className="size-4" /> {streak > 0 ? `${plural(streak, "day")} streak` : "No streak yet"}
           </span>
-          {first && (
+          {first && !goal_reached && (
             <Link
               href={`/sets/${first.id}/study?${first.mode}=1`}
               className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-stone-700"
@@ -180,6 +190,9 @@ function TodayPanel({ review }: { review: DailyReview }) {
           )}
         </div>
       </div>
+      {items.length > 0 && goal_reached && (
+        <p className="border-t border-stone-100 px-5 pt-3 text-xs font-semibold uppercase tracking-wider text-stone-400">Extra practice</p>
+      )}
       {items.length > 0 && (
         <ul className="divide-y divide-stone-100 border-t border-stone-100">
           {items.map((item) => (
@@ -197,6 +210,62 @@ function TodayPanel({ review }: { review: DailyReview }) {
           ))}
         </ul>
       )}
+    </section>
+  )
+}
+
+/** A ring that fills up as you get through today's goal. */
+function GoalRing({ done, goal }: { done: number; goal: number }) {
+  const r = 18
+  const circumference = 2 * Math.PI * r
+  const ratio = Math.min(done / goal, 1)
+  const reached = done >= goal
+
+  return (
+    <div className="relative size-12 shrink-0" role="img" aria-label={`Daily goal: ${Math.min(done, goal)} of ${goal} cards`} title={`Daily goal: ${goal} cards`}>
+      <svg viewBox="0 0 44 44" className="size-12 -rotate-90">
+        <circle cx="22" cy="22" r={r} fill="none" strokeWidth="5" className="stroke-stone-100" />
+        <circle
+          cx="22" cy="22" r={r} fill="none" strokeWidth="5" strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - ratio)}
+          className={`transition-[stroke-dashoffset] duration-700 ${reached ? "stroke-emerald-500" : "stroke-stone-900"}`}
+        />
+      </svg>
+      <span className="absolute inset-0 grid place-items-center text-[11px] font-bold tabular-nums">
+        {reached ? <CheckCircle2 className="size-5 text-emerald-600" /> : `${done}/${goal}`}
+      </span>
+    </div>
+  )
+}
+
+/** For students who already have their questions and answers: make a set by pasting them. */
+function PasteNewSet() {
+  const { errors } = usePage<{ errors: Record<string, string> }>().props
+  // Stay open after a failed try, so the error shows next to what was typed.
+  const [open, setOpen] = useState(Boolean(errors?.title || errors?.text))
+
+  if (!open) {
+    return (
+      <p className="mt-3 text-center text-sm text-stone-500">
+        No file?{" "}
+        <button type="button" onClick={() => setOpen(true)} className="font-semibold text-stone-900 underline-offset-4 hover:underline">
+          Paste your own cards
+        </button>
+      </p>
+    )
+  }
+
+  return (
+    <section className="mt-4 rounded-2xl bg-white p-5 ring-1 ring-stone-200/70" aria-label="Make a set from pasted cards">
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <div>
+          <h2 className="font-semibold">Make a set from your own cards</h2>
+          <p className="text-sm text-stone-500">Doesn't use one of your uploads.</p>
+        </div>
+        <button type="button" onClick={() => setOpen(false)} className="text-sm font-semibold text-stone-500 hover:text-stone-900">Close</button>
+      </div>
+      <ImportCards />
     </section>
   )
 }

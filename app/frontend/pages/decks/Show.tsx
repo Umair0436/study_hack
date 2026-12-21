@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react"
 import { Head, Link, router, useForm } from "@inertiajs/react"
-import { AlertCircle, ArrowRight, CalendarDays, CheckCircle2, GraduationCap, ChevronLeft, ChevronRight, FileText, Layers, Loader2, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react"
+import { AlertCircle, ArrowRight, CalendarDays, CheckCircle2, ClipboardPaste, GraduationCap, ChevronLeft, ChevronRight, FileText, Layers, Loader2, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
 import { Button, deckColour } from "@/components/ui"
 import { FlipCard, type FlashCard } from "@/components/FlipCard"
+import { ImportCards } from "@/components/ImportCards"
 import { countdownLabel, formatExamDate, ReadinessBar, urgencyClass, type ExamPlan } from "@/components/Exam"
 
 type Deck = {
@@ -12,6 +13,12 @@ type Deck = {
   status: "processing" | "ready" | "failed"
   error_message: string | null
   page_count: number | null
+  page_from: number | null
+  page_to: number | null
+  /** "slide" for PowerPoint files, "page" otherwise. */
+  page_unit: "page" | "slide"
+  /** Made from pasted cards, so there are no notes for the AI to use. */
+  pasted: boolean
   word_count: number
   text_preview: string
   created_at: string
@@ -63,9 +70,13 @@ export default function DeckShow({ deck, cards, due_count, new_count, last_sessi
           <h1 className="text-2xl font-bold tracking-tight break-words md:text-3xl">{deck.title}</h1>
           <div className="mt-2 flex flex-wrap gap-2">
             {deck.page_count != null && (
-              <Chip icon={<FileText className="size-3.5" />}>{deck.page_count} page{deck.page_count === 1 ? "" : "s"}</Chip>
+              <Chip icon={<FileText className="size-3.5" />}>
+                {deck.page_from != null
+                  ? `${deck.page_unit === "slide" ? "Slides" : "Pages"} ${deck.page_from}–${deck.page_to} of ${deck.page_count}`
+                  : `${deck.page_count} ${deck.page_unit}${deck.page_count === 1 ? "" : "s"}`}
+              </Chip>
             )}
-            <Chip>{deck.word_count.toLocaleString()} words</Chip>
+            {!deck.pasted && <Chip>{deck.word_count.toLocaleString()} words</Chip>}
             {cards.length > 0 && <Chip icon={<Layers className="size-3.5" />}>{cards.length} cards</Chip>}
           </div>
         </div>
@@ -84,9 +95,7 @@ export default function DeckShow({ deck, cards, due_count, new_count, last_sessi
         )}
 
         {deck.status === "ready" && cards.length === 0 && (
-          <StatusBox icon={<Sparkles className="size-7" />} title="Your notes are ready" text="Let the AI turn them into flashcards.">
-            <Button size="lg" onClick={generate} disabled={generating}><Sparkles className="size-4" /> Make flashcards</Button>
-          </StatusBox>
+          <EmptySet deckId={deck.id} pasted={deck.pasted} onGenerate={generate} generating={generating} />
         )}
 
         {deck.status === "ready" && cards.length > 0 && (
@@ -104,11 +113,11 @@ export default function DeckShow({ deck, cards, due_count, new_count, last_sessi
         )}
 
         {deck.status === "ready" && cards.length > 0 && (
-          <CardViewer key={cards.map((c) => c.id).join("-")} cards={cards} onRegenerate={generate} generating={generating} />
+          <CardViewer key={cards.map((c) => c.id).join("-")} cards={cards} onRegenerate={deck.pasted ? undefined : generate} generating={generating} />
         )}
 
         {deck.status === "ready" && cards.length > 0 && (
-          <CardList deckId={deck.id} cards={cards} today={today} />
+          <CardList deckId={deck.id} cards={cards} today={today} canRewrite={!deck.pasted} />
         )}
       </div>
     </AppLayout>
@@ -297,7 +306,7 @@ function StudyBanner({ deckId, cardCount, dueCount, newCount, last }: {
   )
 }
 
-function CardViewer({ cards, onRegenerate, generating }: { cards: Card[]; onRegenerate: () => void; generating: boolean }) {
+function CardViewer({ cards, onRegenerate, generating }: { cards: Card[]; onRegenerate?: () => void; generating: boolean }) {
   const [index, setIndex] = useState(0)
   const [flipped, setFlipped] = useState(false)
   const card = cards[index]
@@ -324,13 +333,15 @@ function CardViewer({ cards, onRegenerate, generating }: { cards: Card[]; onRege
         <p className="text-sm font-semibold text-stone-500">
           Card <span className="text-stone-900">{index + 1}</span> of {cards.length}
         </p>
-        <button
-          onClick={onRegenerate}
-          disabled={generating}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-stone-500 transition hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50"
-        >
-          <RotateCcw className="size-3.5" /> New cards
-        </button>
+        {onRegenerate && (
+          <button
+            onClick={onRegenerate}
+            disabled={generating}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-stone-500 transition hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50"
+          >
+            <RotateCcw className="size-3.5" /> New cards
+          </button>
+        )}
       </div>
 
       <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped(!flipped)} />
@@ -368,8 +379,8 @@ function dueLabel(card: Card, today: string) {
 }
 
 /** Every card in the set, so you can fix the AI's mistakes, ask for a better card, or add your own. */
-function CardList({ deckId, cards, today }: { deckId: number; cards: Card[]; today: string }) {
-  const [editingId, setEditingId] = useState<number | "new" | null>(null)
+function CardList({ deckId, cards, today, canRewrite }: { deckId: number; cards: Card[]; today: string; canRewrite: boolean }) {
+  const [editingId, setEditingId] = useState<number | "new" | "import" | null>(null)
   const [rewritingId, setRewritingId] = useState<number | null>(null)
 
   const rewrite = (card: Card) => {
@@ -390,12 +401,22 @@ function CardList({ deckId, cards, today }: { deckId: number; cards: Card[]; tod
     <section className="mx-auto mt-14 max-w-xl">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-stone-400">All cards</h2>
-        <Button variant="ghost" onClick={() => setEditingId("new")} disabled={editingId === "new"} className="px-2.5 py-1.5">
-          <Plus className="size-4" /> Add card
-        </Button>
+        <div className="flex gap-1">
+          <Button variant="ghost" onClick={() => setEditingId("import")} disabled={editingId === "import"} className="px-2.5 py-1.5">
+            <ClipboardPaste className="size-4" /> Paste many
+          </Button>
+          <Button variant="ghost" onClick={() => setEditingId("new")} disabled={editingId === "new"} className="px-2.5 py-1.5">
+            <Plus className="size-4" /> Add card
+          </Button>
+        </div>
       </div>
 
       <ul className="divide-y divide-stone-100 rounded-2xl bg-white ring-1 ring-stone-200">
+        {editingId === "import" && (
+          <li className="p-4">
+            <ImportCards deckId={deckId} onDone={() => setEditingId(null)} />
+          </li>
+        )}
         {editingId === "new" && (
           <li className="p-4">
             <CardForm deckId={deckId} onDone={() => setEditingId(null)} />
@@ -420,9 +441,11 @@ function CardList({ deckId, cards, today }: { deckId: number; cards: Card[]; tod
                     <IconButton label="Edit card" onClick={() => setEditingId(card.id)} disabled={rewriting}>
                       <Pencil className="size-4" />
                     </IconButton>
-                    <IconButton label="Ask the AI for a better card" onClick={() => rewrite(card)} disabled={rewritingId !== null}>
-                      {rewriting ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-                    </IconButton>
+                    {canRewrite && (
+                      <IconButton label="Ask the AI for a better card" onClick={() => rewrite(card)} disabled={rewritingId !== null}>
+                        {rewriting ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                      </IconButton>
+                    )}
                     <IconButton label="Delete card" onClick={() => remove(card)} disabled={rewriting} danger>
                       <Trash2 className="size-4" />
                     </IconButton>
@@ -505,6 +528,36 @@ function IconButton({ label, onClick, disabled, danger, children }: {
     >
       {children}
     </button>
+  )
+}
+
+/** A set with no cards yet: let the AI make them from the notes, or paste your own. */
+function EmptySet({ deckId, pasted, onGenerate, generating }: {
+  deckId: number
+  pasted: boolean
+  onGenerate: () => void
+  generating: boolean
+}) {
+  const [pasting, setPasting] = useState(pasted)
+
+  if (pasting) {
+    return (
+      <div className="mx-auto max-w-xl rounded-3xl bg-white p-6 ring-1 ring-stone-200/70">
+        <p className="mb-4 text-lg font-semibold">{pasted ? "No cards yet" : "Paste your own cards"}</p>
+        <ImportCards deckId={deckId} onDone={pasted ? undefined : () => setPasting(false)} />
+      </div>
+    )
+  }
+
+  return (
+    <StatusBox icon={<Sparkles className="size-7" />} title="Your notes are ready" text="Let the AI turn them into flashcards.">
+      <div className="flex flex-col items-center gap-3">
+        <Button size="lg" onClick={onGenerate} disabled={generating}><Sparkles className="size-4" /> Make flashcards</Button>
+        <button type="button" onClick={() => setPasting(true)} className="text-sm font-semibold text-stone-500 hover:text-stone-900">
+          or paste your own cards
+        </button>
+      </div>
+    </StatusBox>
   )
 }
 

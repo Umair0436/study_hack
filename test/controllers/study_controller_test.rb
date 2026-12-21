@@ -77,4 +77,11 @@ class StudyDueModeTest < ActionDispatch::IntegrationTest
     get deck_path(@deck)
     assert_equal [ 1, 0 ], page_props.values_at("due_count", "new_count")
   end
+
+  test "study mode gets today's goal progress" do
+    users(:one).update!(daily_goal: 30)
+    StudyDay.record!(users(:one))
+    get study_deck_path(decks(:biology))
+    assert_equal({ "done_today" => 1, "goal" => 30 }, page_props["daily_goal"])
+  end
 end

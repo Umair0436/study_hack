@@ -2,10 +2,13 @@ require "zip"
 
 # Pulls the plain text out of an uploaded study file so the AI can turn it into cards.
 # Works with PDF, Word (.docx), PowerPoint (.pptx) and plain text (.txt, .md).
+# Pass pages: (a Range) to read only some pages of a PDF or slides of a PowerPoint.
 class DocumentTextExtractor
   Result = PdfTextExtractor::Result
 
   ACCEPTED_EXTENSIONS = %w[pdf docx pptx txt md].freeze
+  # Only these have real pages (or slides) a person can pick from.
+  PAGED_EXTENSIONS = %w[pdf pptx].freeze
   MIN_TEXT_LENGTH = PdfTextExtractor::MIN_TEXT_LENGTH
 
   UNSUPPORTED_MESSAGE = "This file type isn't supported. Upload a PDF, Word (.docx), PowerPoint (.pptx) or text file.".freeze
@@ -27,14 +30,19 @@ class DocumentTextExtractor
     %w[doc ppt].include?(ext) ? OLD_FORMAT_MESSAGE : UNSUPPORTED_MESSAGE
   end
 
-  def initialize(io, filename)
+  def self.paged?(filename)
+    PAGED_EXTENSIONS.include?(extension(filename))
+  end
+
+  def initialize(io, filename, pages: nil)
     @io = io
     @extension = self.class.extension(filename)
+    @pages = pages if PAGED_EXTENSIONS.include?(@extension)
   end
 
   def call
     case @extension
-    when "pdf" then PdfTextExtractor.new(@io).call
+    when "pdf" then PdfTextExtractor.new(@io, pages: @pages).call
     when "docx" then from_office("word/document.xml", "w:p", "w:t")
     when "pptx" then from_slides
     when "txt", "md" then finish(read_text, nil)
@@ -63,8 +71,14 @@ class DocumentTextExtractor
   def from_slides
     slides = zip_entries.select { |name, _| name.match?(%r{\Appt/slides/slide\d+\.xml\z}) }
                         .sort_by { |name, _| name[/\d+/].to_i }
+    count = slides.size
+    if @pages
+      return Result.new(page_count: count, error: PdfTextExtractor.out_of_range_message(count, "slide")) if @pages.first > count
+
+      slides = slides[(@pages.first - 1)..(@pages.last - 1)]
+    end
     text = slides.map { |_, xml| paragraphs(xml, "a:p", "a:t") }.reject(&:empty?).join("\n\n")
-    finish(text, slides.size)
+    finish(text, count)
   end
 
   def paragraphs(xml, paragraph_tag, text_tag)
@@ -96,7 +110,8 @@ class DocumentTextExtractor
   def finish(text, page_count)
     text = text.gsub(/[ \t]+/, " ").gsub(/\n{3,}/, "\n\n").strip
     if text.length < MIN_TEXT_LENGTH
-      return Result.new(page_count:, error: "We couldn't find enough text in this file to make flashcards.")
+      message = @pages ? "We couldn't find enough text on those slides. Try a bigger range." : "We couldn't find enough text in this file to make flashcards."
+      return Result.new(page_count:, error: message)
     end
 
     Result.new(text:, page_count:)

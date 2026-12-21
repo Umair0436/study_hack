@@ -2,7 +2,7 @@ class GenerateFlashcardsJob < ApplicationJob
   queue_as :default
 
   def perform(deck)
-    cards = FlashcardGenerator.new(deck.source_text).call
+    cards = FlashcardGenerator.new(deck.source_text, card_count: deck.card_count).call
 
     Deck.transaction do
       deck.cards.delete_all

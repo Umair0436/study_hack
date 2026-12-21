@@ -1,5 +1,6 @@
 class User < ApplicationRecord
   THEMES = %w[light dark system].freeze
+  DAILY_GOALS = [ 10, 20, 30, 50 ].freeze
 
   has_secure_password
   has_many :sessions, dependent: :destroy
@@ -17,4 +18,12 @@ class User < ApplicationRecord
             format: { with: URI::MailTo::EMAIL_REGEXP }
   validates :password, length: { minimum: 8 }, allow_nil: true
   validates :theme, inclusion: { in: THEMES }
+  validates :daily_goal, inclusion: { in: DAILY_GOALS }
+  validate { errors.add(:time_zone, "isn't a time zone we know.") unless User.known_time_zone(time_zone) }
+
+  # A browser time zone name like "Asia/Karachi", or nil if Rails doesn't know it.
+  def self.known_time_zone(name)
+    name = name.to_s
+    name if name.present? && name.length <= 64 && ActiveSupport::TimeZone[name]
+  end
 end

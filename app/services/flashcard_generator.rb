@@ -7,8 +7,10 @@ class FlashcardGenerator
   # A temporary problem on the AI side (busy, overloaded, timed out) that is worth retrying.
   class BusyError < Error; end
 
-  # How many cards each deck gets. Kept small for now to save AI usage while testing.
+  # How many cards a deck gets when the person doesn't pick a number. Kept small to save AI usage.
   CARD_COUNT = 3
+  # The most cards someone can ask for in one set.
+  MAX_CARDS = 50
   # Long PDFs are trimmed before sending, to stay inside free-tier limits.
   # About 60,000 characters is roughly 25 pages of dense notes.
   MAX_INPUT_CHARS = 60_000
@@ -21,9 +23,10 @@ class FlashcardGenerator
   # Lighter model used when the main one is overloaded. It usually has no queue.
   DEFAULT_FALLBACK_MODEL = "gemini-flash-lite-latest"
 
-  def initialize(text, api_key: ENV["GEMINI_API_KEY"],
+  def initialize(text, card_count: nil, api_key: ENV["GEMINI_API_KEY"],
                  model: ENV["GEMINI_MODEL"], fallback_model: ENV.fetch("GEMINI_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL))
     @text = text.to_s
+    @card_count = (card_count || CARD_COUNT).clamp(1, MAX_CARDS)
     @api_key = api_key
     @models = [ model.presence || DEFAULT_MODEL, fallback_model.presence ].compact.uniq
   end
@@ -69,13 +72,14 @@ class FlashcardGenerator
 
   def wait(seconds) = sleep(seconds)
 
-  def card_count = CARD_COUNT
+  def card_count = @card_count
 
   def prompt
     <<~PROMPT
       You make study flashcards for a student.
 
-      Read the study material between the <notes> tags and write #{card_count} flashcards that cover its most important ideas.
+      Read the study material between the <notes> tags and write exactly #{card_count} flashcards that cover its most important ideas.
+      If the material is short, still write #{card_count}, each on a different detail, without repeating a question.
 
       Rules:
       - Each question tests one idea and can be answered without seeing the notes.

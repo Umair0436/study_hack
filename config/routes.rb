@@ -13,6 +13,7 @@ Rails.application.routes.draw do
     patch :email
     patch :theme
     patch :reminders
+    patch :goal
   end
   # The turn-off link in the daily reminder email.
   get "reminders/off", to: "reminders#show", as: :reminders_off
@@ -20,6 +21,9 @@ Rails.application.routes.draw do
 
   # Old links from before study sets were called that.
   get "decks(/*rest)", to: redirect { |params, _req| "/sets/#{params[:rest]}".chomp("/") }
+
+  # A new study set from pasted "question - answer" lines, no file needed.
+  post "sets/paste", to: "pasted_sets#create", as: :pasted_sets
 
   # Shown to students as "study sets", so the addresses say /sets.
   resources :decks, path: "sets", only: %i[ index create show update destroy ] do
@@ -29,6 +33,8 @@ Rails.application.routes.draw do
     end
     resources :study_sessions, only: :create
     resources :cards, only: %i[ create update destroy ] do
+      # Many cards at once from pasted text.
+      post :import, on: :collection
       member do
         post :review
         post :regenerate

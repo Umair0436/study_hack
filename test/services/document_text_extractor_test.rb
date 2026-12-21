@@ -55,4 +55,19 @@ class DocumentTextExtractorTest < ActiveSupport::TestCase
     assert_match "Old Office", DocumentTextExtractor.type_error("old.doc")
     assert_match "isn't supported", DocumentTextExtractor.type_error("photo.jpg")
   end
+
+  test "reads only the slides asked for" do
+    slides = (1..4).map { |n| [ "Slide #{n}: #{LINE}", LINE, LINE ] }
+    result = DocumentTextExtractor.new(StringIO.new(SupportOffice.pptx(slides)), "deck.pptx", pages: 3..4).call
+    assert result.success?, result.error
+    assert_equal 4, result.page_count
+    assert_includes result.text, "Slide 3"
+    refute_includes result.text, "Slide 2"
+    assert_match "only has 4 slides. Pick slides between", DocumentTextExtractor.new(StringIO.new(SupportOffice.pptx(slides)), "deck.pptx", pages: 5..6).call.error
+  end
+
+  test "ignores a page range for files without pages" do
+    result = DocumentTextExtractor.new(StringIO.new(([ LINE ] * 4).join("\n")), "notes.txt", pages: 9..10).call
+    assert result.success?
+  end
 end

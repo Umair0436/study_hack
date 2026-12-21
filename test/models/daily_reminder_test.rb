@@ -22,4 +22,15 @@ class DailyReminderTest < ActiveSupport::TestCase
     StudyDay.record!(users(:one))
     assert_emails(0) { DailyReminder.send_all }
   end
+
+  test "uses each student's own date" do
+    users(:one).update!(time_zone: "Asia/Karachi")
+    # 20:00 UTC Dec 21 is already Dec 22 in Karachi, and they studied "yesterday" there.
+    travel_to Time.utc(2026, 12, 21, 20, 0) do
+      cards(:first).update!(due_on: Date.new(2026, 12, 22))
+      users(:one).study_days.create!(day: Date.new(2026, 12, 21), cards_count: 3)
+      assert_emails(1) { DailyReminder.send_all }
+      assert_equal Date.new(2026, 12, 22), users(:one).reload.reminder_sent_on
+    end
+  end
 end

@@ -107,6 +107,18 @@ class FlashcardGeneratorTest < ActiveSupport::TestCase
   test "an empty reply is an error" do
     assert_raises(FlashcardGenerator::Error) { FakeGenerator.new(NOTES, reply: "[]").call }
   end
+
+  test "asks for and keeps the number of cards chosen" do
+    many = (1..20).map { |i| { question: "Q#{i}", answer: "A#{i}" } }.to_json
+    generator = FakeGenerator.new(NOTES, reply: many, card_count: 12)
+    assert_equal 12, generator.call.size
+    assert_includes generator.sent[:contents][0][:parts][0][:text], "exactly 12 flashcards"
+  end
+
+  test "a chosen number is kept within the limits" do
+    many = (1..80).map { |i| { question: "Q#{i}", answer: "A#{i}" } }.to_json
+    assert_equal FlashcardGenerator::MAX_CARDS, FakeGenerator.new(NOTES, reply: many, card_count: 500).call.size
+  end
 end
 
 class FlashcardGeneratorKeyErrorTest < ActiveSupport::TestCase

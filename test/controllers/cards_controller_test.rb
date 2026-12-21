@@ -102,4 +102,33 @@ class CardsControllerTest < ActionDispatch::IntegrationTest
     delete deck_card_path(@deck, other)
     assert_response :not_found
   end
+
+  test "imports pasted cards at the end of the set" do
+    assert_difference("@deck.cards.count", 2) do
+      post import_deck_cards_path(@deck), params: { text: "Atom - Smallest unit\nnot a card\nCell - Unit of life" }
+    end
+    assert_redirected_to deck_path(@deck)
+    assert_equal "Added 2 cards. Skipped 1 line without a question and answer.", flash[:notice]
+    assert_equal [ "Atom", "Cell" ], @deck.cards.last(2).map(&:question)
+    assert_equal [ 1, 2 ], @deck.cards.last(2).map(&:position)
+    assert @deck.cards.last.new_card?
+  end
+
+  test "import with no cards adds nothing" do
+    assert_no_difference("Card.count") { post import_deck_cards_path(@deck), params: { text: "just some notes" } }
+    assert_redirected_to deck_path(@deck)
+  end
+
+  test "can't import into someone else's set" do
+    sign_in_as users(:two)
+    post import_deck_cards_path(@deck), params: { text: "A - B" }
+    assert_response :not_found
+  end
+
+  test "import skips cards the set already has and repeats in the paste" do
+    existing = @card
+    text = "#{existing.question.upcase} -  #{existing.answer}\nNew one - Fresh\nnew ONE - fresh"
+    assert_difference("@deck.cards.count", 1) { post import_deck_cards_path(@deck), params: { text: } }
+    assert_equal "Added 1 card. Skipped 2 already in this set.", flash[:notice]
+  end
 end

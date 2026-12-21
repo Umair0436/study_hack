@@ -39,4 +39,15 @@ class DailyReviewTest < ActiveSupport::TestCase
     2.times { StudyDay.record!(@user) }
     assert_equal 2, @user.study_days.find_by(day: Date.current).cards_count
   end
+
+  test "daily goal is reached once enough cards are rated today" do
+    @user.update!(daily_goal: 10)
+    @user.study_days.create!(day: Date.current, cards_count: 9)
+    review = DailyReview.new(@user)
+    assert_equal 9, review.as_json[:done_today]
+    assert_not review.goal_reached?
+
+    StudyDay.record!(@user)
+    assert DailyReview.new(@user).goal_reached?
+  end
 end

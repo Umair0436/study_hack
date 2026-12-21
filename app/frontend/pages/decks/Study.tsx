@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Head, Link, router } from "@inertiajs/react"
-import { RotateCcw, X } from "lucide-react"
+import { CheckCircle2, RotateCcw, X } from "lucide-react"
 import { Button } from "@/components/ui"
 import { FlipCard, type FlashCard, type Rating } from "@/components/FlipCard"
 import { sendJSON } from "@/lib/api"
@@ -10,7 +10,11 @@ type Props = {
   cards: FlashCard[]
   /** "today" studies just today's cards from the exam plan; "due" the cards due for review. */
   mode: "today" | "due" | "all"
+  /** Cards rated today across every set (before this page), and the student's daily goal. */
+  daily_goal: { done_today: number; goal: number }
 }
+
+type Goal = { done: number; goal: number }
 
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items]
@@ -43,10 +47,15 @@ function intervalLabel(days: number) {
  * (spaced repetition). Cards you didn't know go to the back of the line and come back
  * until you know them. Ends with a score.
  */
-export default function Study({ deck, cards, mode }: Props) {
+export default function Study({ deck, cards, mode, daily_goal }: Props) {
   // Which cards this round uses: all of them, or only the ones missed last round.
   const [roundCards, setRoundCards] = useState(cards)
   const [round, setRound] = useState(0)
+  // Every rating sent from this page counts toward today's goal, like it does on the server.
+  // The page's props refresh when a round's score is saved, and then already include these ratings.
+  const [startDone] = useState(daily_goal.done_today)
+  const [rated, setRated] = useState(0)
+  const goal = { done: Math.max(daily_goal.done_today, startDone + rated), goal: daily_goal.goal }
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -57,6 +66,8 @@ export default function Study({ deck, cards, mode }: Props) {
         cards={roundCards}
         mode={mode}
         isFullDeck={roundCards.length === cards.length}
+        goal={goal}
+        onRated={() => setRated((n) => n + 1)}
         onRestart={() => {
           setRoundCards(cards)
           setRound((r) => r + 1)
@@ -70,11 +81,13 @@ export default function Study({ deck, cards, mode }: Props) {
   )
 }
 
-function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }: {
+function StudyRound({ deck, cards, mode, isFullDeck, goal, onRated, onRestart, onStudyMissed }: {
   deck: Props["deck"]
   cards: FlashCard[]
   mode: Props["mode"]
   isFullDeck: boolean
+  goal: Goal
+  onRated: () => void
   onRestart: () => void
   onStudyMissed: (missed: FlashCard[]) => void
 }) {
@@ -97,6 +110,7 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
     if (!reported.current.has(card.id)) {
       reported.current.add(card.id)
       void sendJSON("POST", `/sets/${deck.id}/cards/${card.id}/review`, { rating })
+      onRated()
     }
     setFlipped(false)
     if (knew) {
@@ -107,7 +121,7 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
       // Put it at the back so it comes up again later in this round.
       setQueue((q) => [...q.slice(1), q[0]])
     }
-  }, [card, deck.id])
+  }, [card, deck.id, onRated])
 
   // Save the score once, when a round through the whole deck ends.
   const saved = useRef(false)
@@ -163,6 +177,7 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
             missed={missedCards}
             deckId={deck.id}
             mode={mode}
+            goal={goal}
             onRestart={onRestart}
             onStudyMissed={() => onStudyMissed(missedCards)}
           />
@@ -215,8 +230,9 @@ function StudyRound({ deck, cards, mode, isFullDeck, onRestart, onStudyMissed }:
   )
 }
 
-function Summary({ total, knownFirstTry, missed, deckId, mode, onRestart, onStudyMissed }: {
+function Summary({ total, knownFirstTry, missed, deckId, mode, goal, onRestart, onStudyMissed }: {
   mode: Props["mode"]
+  goal: Goal
   total: number
   knownFirstTry: number
   missed: FlashCard[]
@@ -243,6 +259,8 @@ function Summary({ total, knownFirstTry, missed, deckId, mode, onRestart, onStud
         You knew {knownFirstTry} of {total} card{total === 1 ? "" : "s"} on the first try.
       </p>
 
+      <GoalStatus goal={goal} />
+
       {missed.length > 0 && (
         <div className="mt-8 text-left">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-400">To review</p>
@@ -268,6 +286,35 @@ function Summary({ total, knownFirstTry, missed, deckId, mode, onRestart, onStud
           Back to set
         </Link>
       </div>
+    </div>
+  )
+}
+
+/** Today's goal at the end of a round: a celebration once it's reached, otherwise how many are left. */
+function GoalStatus({ goal: { done, goal } }: { goal: Goal }) {
+  if (done >= goal) {
+    return (
+      <div className="mx-auto mt-6 flex max-w-sm animate-fade-up items-center gap-3 rounded-2xl bg-emerald-50 p-4 text-left ring-1 ring-emerald-200">
+        <CheckCircle2 className="size-7 shrink-0 text-emerald-600" />
+        <div>
+          <p className="font-bold text-emerald-900">Daily goal reached 🎉</p>
+          <p className="text-sm text-emerald-800">{done} cards today. You're done for today. See you tomorrow!</p>
+        </div>
+      </div>
+    )
+  }
+
+  const left = goal - done
+  return (
+    <div className="mx-auto mt-6 max-w-sm rounded-2xl bg-white p-4 text-left ring-1 ring-stone-200">
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="font-semibold">Daily goal</span>
+        <span className="tabular-nums text-stone-500">{done}/{goal} cards</span>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-200">
+        <div className="h-full rounded-full bg-stone-900" style={{ width: `${Math.round((done / goal) * 100)}%` }} />
+      </div>
+      <p className="mt-2 text-sm text-stone-500">{left} more card{left === 1 ? "" : "s"} to reach today's goal.</p>
     </div>
   )
 }

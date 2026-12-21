@@ -36,7 +36,20 @@ class DailyReview
   end
 
   def studied_today?
-    user.study_days.exists?(day: today)
+    done_today.positive?
+  end
+
+  # Cards rated today, across every set.
+  def done_today
+    @done_today ||= user.study_days.find_by(day: today)&.cards_count || 0
+  end
+
+  def goal
+    user.daily_goal
+  end
+
+  def goal_reached?
+    done_today >= goal
   end
 
   def as_json(*)
@@ -44,6 +57,9 @@ class DailyReview
       total: total,
       streak: streak,
       studied_today: studied_today?,
+      done_today: done_today,
+      goal: goal,
+      goal_reached: goal_reached?,
       items: items.map { |i| { id: i.deck.id, title: i.deck.title, count: i.count, mode: i.mode } }
     }
   end

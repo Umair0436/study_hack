@@ -2,19 +2,26 @@ class DecksController < InertiaController
   rate_limit to: 20, within: 1.minute, only: %i[ create generate ],
              with: -> { redirect_to root_path, alert: "Slow down a little and try again." }
 
+  # Stands in for "to the end" when only a first page is given; the extractor stops at the real last page.
+  LAST_PAGE = 100_000
+
   def create
     if Deck.uploads_left_today(Current.user).zero?
       return upload_error("You've used all #{Deck::DAILY_UPLOAD_LIMIT} uploads for today. Come back tomorrow.")
     end
 
     file = params[:pdf]
-    deck = Current.user.decks.build(title: title_from(file), pdf: file)
-    return upload_error(deck.errors[:pdf].first || deck.errors.full_messages.first) unless deck.valid?
+    deck = Current.user.decks.build(title: title_from(file), pdf: file, card_count: params[:card_count].to_s.strip.presence)
+    return upload_error(deck.errors[:pdf].first || deck.errors[:card_count].first || deck.errors.full_messages.first) unless deck.valid?
 
-    result = DocumentTextExtractor.new(file.tempfile, file.original_filename).call
+    pages, range_error = page_range_from(params, file.original_filename)
+    return upload_error(range_error) if range_error
+
+    result = DocumentTextExtractor.new(file.tempfile, file.original_filename, pages:).call
     return upload_error(result.error) unless result.success?
 
-    deck.update!(source_text: result.text, page_count: result.page_count)
+    page_to = pages && [ pages.last, result.page_count ].compact.min
+    deck.update!(source_text: result.text, page_count: result.page_count, page_from: pages&.first, page_to:)
     deck.generate_cards_later
     redirect_to deck_path(deck)
   end
@@ -53,6 +60,10 @@ class DecksController < InertiaController
         status: deck.status,
         error_message: deck.error_message,
         page_count: deck.page_count,
+        page_from: deck.page_from,
+        page_to: deck.page_to,
+        page_unit: deck.pdf.attached? && DocumentTextExtractor.extension(deck.pdf.filename.to_s) == "pptx" ? "slide" : "page",
+        pasted: deck.pasted,
         word_count: deck.source_text.to_s.split.size,
         text_preview: deck.source_text.to_s.first(1200),
         created_at: deck.created_at
@@ -99,12 +110,16 @@ class DecksController < InertiaController
     render inertia: "decks/Study", props: {
       deck: { id: deck.id, title: deck.title },
       cards: card_props(cards, schedule: true),
-      mode: mode
+      mode: mode,
+      daily_goal: DailyReview.new(Current.user).as_json.slice(:done_today, :goal)
     }
   end
 
   def generate
     deck = Current.user.decks.find(params[:id])
+    # A pasted set has no notes for the AI to read.
+    return redirect_to deck_path(deck), notice: "This set was made from pasted cards, so there are no notes for the AI to use." if deck.pasted?
+
     deck.generate_cards_later unless deck.status == "processing"
     redirect_to deck_path(deck)
   end
@@ -137,6 +152,21 @@ class DecksController < InertiaController
     return "Untitled set" unless file.respond_to?(:original_filename)
 
     File.basename(file.original_filename.to_s, ".*").tr("_-", "  ").squish.first(120).presence || "Untitled set"
+  end
+
+  # "Only pages 10 to 25": returns [range, nil], [nil, nil] for the whole file, or [nil, error].
+  # Blank boxes mean the start or end of the file. Ignored for files without pages (Word, text).
+  def page_range_from(params, filename)
+    from, to = params[:page_from].to_s.strip.presence, params[:page_to].to_s.strip.presence
+    return [ nil, nil ] if (from.nil? && to.nil?) || !DocumentTextExtractor.paged?(filename)
+
+    unit = DocumentTextExtractor.extension(filename) == "pptx" ? "slide" : "page"
+    from = from ? Integer(from, 10, exception: false) : 1
+    to = to ? Integer(to, 10, exception: false) : LAST_PAGE
+    return [ nil, "Enter #{unit} numbers like 10 and 25." ] if from.nil? || to.nil? || from < 1 || to < 1
+    return [ nil, "The first #{unit} has to come before the last one." ] if from > to
+
+    [ from..to, nil ]
   end
 
   def upload_error(message)

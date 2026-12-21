@@ -14,7 +14,7 @@ const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
   { value: "system", label: "System", icon: Monitor },
 ]
 
-type Props = { theme: Theme; daily_reminders: boolean; uploads_left: number; upload_limit: number }
+type Props = { theme: Theme; daily_reminders: boolean; daily_goal: number; daily_goals: number[]; uploads_left: number; upload_limit: number }
 
 /** One row of the settings card: title and hint on the left, the controls on the right. */
 function Section({ title, hint, danger = false, children }: { title: string; hint?: string; danger?: boolean; children: ReactNode }) {
@@ -29,7 +29,7 @@ function Section({ title, hint, danger = false, children }: { title: string; hin
   )
 }
 
-export default function Account({ theme: savedTheme, daily_reminders, uploads_left, upload_limit }: Props) {
+export default function Account({ theme: savedTheme, daily_reminders, daily_goal, daily_goals, uploads_left, upload_limit }: Props) {
   const { current_user, flash } = usePage<SharedProps>().props
 
   return (
@@ -48,6 +48,7 @@ export default function Account({ theme: savedTheme, daily_reminders, uploads_le
           <EmailSection email={current_user?.email_address ?? ""} />
           <PasswordSection />
           <AppearanceSection saved={savedTheme} />
+          <GoalSection saved={daily_goal} options={daily_goals} />
           <RemindersSection saved={daily_reminders} />
           <UsageSection left={uploads_left} limit={upload_limit} />
           <DeleteSection />
@@ -223,6 +224,40 @@ function AppearanceSection({ saved }: { saved: Theme }) {
         ))}
       </div>
       {failed && <p className="mt-3 text-xs text-red-600">Couldn't save this to your account. It still applies in this browser.</p>}
+    </Section>
+  )
+}
+
+function GoalSection({ saved, options }: { saved: number; options: number[] }) {
+  const [goal, setGoal] = useState(saved)
+  const [failed, setFailed] = useState(false)
+
+  const choose = async (next: number) => {
+    const previous = goal
+    setGoal(next)
+    const ok = await sendJSON("PATCH", "/account/goal", { daily_goal: next })
+    setFailed(!ok)
+    if (!ok) setGoal(previous)
+  }
+
+  return (
+    <Section title="Daily goal" hint="Cards to review each day. Small and steady beats cramming.">
+      <div className="inline-flex rounded-xl bg-stone-100 p-1" role="radiogroup" aria-label="Daily goal">
+        {options.map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={goal === n}
+            onClick={() => choose(n)}
+            className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${goal === n ? "bg-white text-stone-900 shadow-sm" : "text-stone-500 hover:text-stone-900"}`}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-sm text-stone-500">{goal} cards a day</p>
+      {failed && <p className="mt-3 text-xs text-red-600">Couldn't save that. Try again.</p>}
     </Section>
   )
 }

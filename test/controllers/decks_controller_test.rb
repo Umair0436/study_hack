@@ -129,4 +129,47 @@ class DecksControllerTest < ActionDispatch::IntegrationTest
     get "/decks"
     assert_redirected_to "/sets"
   end
+
+  def upload_pages(page_from, page_to)
+    path = Rails.root.join("tmp/chapters.pdf")
+    File.binwrite(path, SupportPdf.build((1..5).map { |n| [ "Chapter #{n} covers topic #{n} in enough detail to count as real study notes." ] * 3 }))
+    post decks_path, params: { pdf: Rack::Test::UploadedFile.new(path, "application/pdf"), page_from:, page_to: }
+  ensure
+    File.delete(path) if File.exist?(path)
+  end
+
+  test "uploading with a page range uses only those pages" do
+    assert_difference("Deck.count") { upload_pages("2", "3") }
+    deck = Deck.last
+    assert_equal [ 2, 3, 5 ], [ deck.page_from, deck.page_to, deck.page_count ]
+    assert_includes deck.source_text, "Chapter 2"
+    refute_includes deck.source_text, "Chapter 4"
+  end
+
+  test "a page range with only a first page goes to the end" do
+    upload_pages("4", "")
+    deck = Deck.last
+    assert_equal [ 4, 5 ], [ deck.page_from, deck.page_to ]
+  end
+
+  test "a backwards or bad page range is refused" do
+    assert_no_difference("Deck.count") { upload_pages("4", "2") }
+    assert_redirected_to root_path
+    assert_no_difference("Deck.count") { upload_pages("abc", "2") }
+    assert_no_difference("Deck.count") { upload_pages("9", "12") }
+  end
+
+  test "uploading with a card count saves it on the set" do
+    post decks_path, params: { pdf: fixture_file_upload("biology_notes.pdf", "application/pdf"), card_count: "15" }
+    assert_equal 15, Deck.last.card_count
+  end
+
+  test "a card count out of range or not a number is refused" do
+    [ "0", "51", "abc" ].each do |count|
+      assert_no_difference("Deck.count") do
+        post decks_path, params: { pdf: fixture_file_upload("biology_notes.pdf", "application/pdf"), card_count: count }
+      end
+      assert_redirected_to root_path
+    end
+  end
 end

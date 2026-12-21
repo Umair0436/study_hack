@@ -39,4 +39,17 @@ class GenerateFlashcardsJobTest < ActiveJob::TestCase
     assert_equal "failed", @deck.reload.status
     assert_match "Try again", @deck.error_message
   end
+
+  test "asks the AI for the number of cards set on the deck" do
+    @deck.update!(card_count: 7)
+    asked = nil
+    FlashcardGenerator.define_singleton_method(:new) do |_text, card_count: nil|
+      asked = card_count
+      Object.new.tap { |f| f.define_singleton_method(:call) { [ { question: "Q", answer: "A" } ] } }
+    end
+    GenerateFlashcardsJob.perform_now(@deck)
+    assert_equal 7, asked
+  ensure
+    FlashcardGenerator.singleton_class.send(:remove_method, :new)
+  end
 end

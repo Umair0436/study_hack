@@ -1,12 +1,12 @@
 # Students can fix the AI's cards: edit, delete, add their own, or ask the AI for a new version of one.
 # Study mode also rates cards here, which schedules when each one comes back (spaced repetition).
 class CardsController < InertiaController
-  rate_limit to: 120, within: 1.minute, only: %i[ review create update destroy ], with: -> { head :too_many_requests }
+  rate_limit to: 120, within: 1.minute, only: %i[ review create update destroy import ], with: -> { head :too_many_requests }
   rate_limit to: 10, within: 1.minute, only: :regenerate, name: "ai",
              with: -> { redirect_back_or_to root_path, notice: "Slow down a little and try again." }
 
   before_action :set_deck
-  before_action :set_card, except: :create
+  before_action :set_card, except: %i[ create import ]
 
   def create
     card = @deck.cards.build(card_params.merge(position: (@deck.cards.maximum(:position) || -1) + 1))
@@ -15,6 +15,14 @@ class CardsController < InertiaController
     else
       redirect_to deck_path(@deck), inertia: { errors: card.errors.to_hash(true).transform_values(&:first) }
     end
+  end
+
+  # Adds every "question - answer" line of the pasted text as a new card at the end of the set.
+  def import
+    added = CardTextImporter.add_to(@deck, params[:text])
+    redirect_to deck_path(@deck), notice: added.notice
+  rescue CardTextImporter::Error => e
+    redirect_to deck_path(@deck), inertia: { errors: { text: e.message } }
   end
 
   def update
@@ -32,6 +40,10 @@ class CardsController < InertiaController
 
   # Replaces the card's question and answer with a fresh one from the AI. Its study history starts over.
   def regenerate
+    if @deck.pasted?
+      return redirect_to deck_path(@deck), notice: "This set was made from pasted cards, so there are no notes for the AI to use."
+    end
+
     fresh = CardRewriter.new(@card).call
     @card.update!(question: fresh[:question], answer: fresh[:answer], known: false, last_studied_at: nil,
                   due_on: nil, reps: 0, interval_days: 0, lapses: 0, ease: 2.5)

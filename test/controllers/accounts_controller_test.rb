@@ -131,4 +131,14 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get account_path
     assert_redirected_to new_session_path
   end
+
+  test "changes the daily goal to one of the choices" do
+    patch goal_account_path, params: { daily_goal: 30 }, as: :json
+    assert_response :no_content
+    assert_equal 30, users(:one).reload.daily_goal
+
+    patch goal_account_path, params: { daily_goal: 7 }, as: :json
+    assert_response :unprocessable_entity
+    assert_equal 30, users(:one).reload.daily_goal
+  end
 end

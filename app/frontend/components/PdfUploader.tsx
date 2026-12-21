@@ -4,6 +4,11 @@ import { FileText, UploadCloud, X } from "lucide-react"
 import { Button } from "@/components/ui"
 
 const ACCEPTED = ["pdf", "docx", "pptx", "txt", "md"]
+// Only these have pages (or slides) you can pick from.
+const PAGED = ["pdf", "pptx"]
+// Match FlashcardGenerator::CARD_COUNT and MAX_CARDS on the server.
+const DEFAULT_CARDS = 3
+const MAX_CARDS = 50
 
 function extensionOf(name: string) {
   return name.split(".").pop()?.toLowerCase() ?? ""
@@ -13,12 +18,15 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [localError, setLocalError] = useState<string>()
-  const form = useForm<{ pdf: File | null }>({ pdf: null })
+  const [someOnly, setSomeOnly] = useState(false)
+  const form = useForm<{ pdf: File | null; page_from: string; page_to: string; card_count: string }>({ pdf: null, page_from: "", page_to: "", card_count: "" })
 
   const serverError = Array.isArray(form.errors.pdf) ? form.errors.pdf[0] : form.errors.pdf
   const error = localError ?? serverError
   const file = form.data.pdf
   const outOfUploads = uploadsLeft === 0
+  const paged = file ? PAGED.includes(extensionOf(file.name)) : false
+  const unit = file && extensionOf(file.name) === "pptx" ? "slide" : "page"
 
   const pick = (picked?: File) => {
     form.clearErrors()
@@ -37,6 +45,7 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
   }
 
   const clear = () => {
+    setSomeOnly(false)
     form.reset()
     form.clearErrors()
     setLocalError(undefined)
@@ -44,8 +53,37 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
   }
 
   const submit = () => {
-    if (file) form.post("/sets", { forceFormData: true })
+    if (!file) return
+    const { page_from, page_to } = form.data
+    if (someOnly && page_from && page_to && Number(page_from) > Number(page_to)) {
+      setLocalError(`The first ${unit} has to come before the last one.`)
+      return
+    }
+    const cards = form.data.card_count
+    if (cards && (Number(cards) < 1 || Number(cards) > MAX_CARDS)) {
+      setLocalError(`Pick between 1 and ${MAX_CARDS} cards.`)
+      return
+    }
+    setLocalError(undefined)
+    form.transform((data) => (someOnly && paged ? data : { ...data, page_from: "", page_to: "" }))
+    form.post("/sets", { forceFormData: true })
   }
+
+  const pageInput = (key: "page_from" | "page_to", label: string, placeholder: string) => (
+    <label className="flex items-center gap-2">
+      <span className="text-stone-500">{label}</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        value={form.data[key]}
+        placeholder={placeholder}
+        disabled={form.processing}
+        onChange={(e) => { setLocalError(undefined); form.setData(key, e.target.value.replace(/\D/g, "")) }}
+        className="w-20 rounded-xl border border-stone-300 bg-white px-3 py-2 text-stone-900 outline-none focus:border-stone-900 focus:ring-2 focus:ring-marker"
+      />
+    </label>
+  )
 
   const size = file
     ? file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1024 / 1024).toFixed(1)} MB`
@@ -98,12 +136,59 @@ export function PdfUploader({ uploadsLeft }: { uploadsLeft: number }) {
               </button>
             )}
           </div>
+          {paged && (
+            <div className="mt-5 rounded-2xl bg-stone-50 p-4 text-sm">
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`Which ${unit}s to use`}>
+                {[false, true].map((only) => (
+                  <button
+                    key={String(only)}
+                    type="button"
+                    role="radio"
+                    aria-checked={someOnly === only}
+                    disabled={form.processing}
+                    onClick={() => { setSomeOnly(only); setLocalError(undefined) }}
+                    className={`rounded-full px-4 py-1.5 font-semibold transition ${
+                      someOnly === only ? "bg-stone-900 text-white" : "bg-white text-stone-600 ring-1 ring-stone-200 hover:ring-stone-900"
+                    }`}
+                  >
+                    {only ? `Only some ${unit}s` : `All ${unit}s`}
+                  </button>
+                ))}
+              </div>
+              {someOnly && (
+                <div className="mt-4">
+                  <div className="flex flex-wrap items-center gap-4">
+                    {pageInput("page_from", `From ${unit}`, "1")}
+                    {pageInput("page_to", "to", "end")}
+                  </div>
+                  <p className="mt-2 text-xs text-stone-400">
+                    Only in your exam? Pick just those {unit}s. Leave "to" empty to go to the end.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
           {form.processing && (
             <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-stone-100">
               <div className="h-full rounded-full bg-stone-900 transition-all" style={{ width: `${form.progress?.percentage ?? 15}%` }} />
             </div>
           )}
-          <div className="mt-5 flex justify-end">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-stone-500">How many cards?</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_CARDS}
+                value={form.data.card_count}
+                placeholder={String(DEFAULT_CARDS)}
+                disabled={form.processing}
+                onChange={(e) => { setLocalError(undefined); form.setData("card_count", e.target.value.replace(/\D/g, "")) }}
+                className="w-20 rounded-xl border border-stone-300 bg-white px-3 py-2 text-stone-900 outline-none focus:border-stone-900 focus:ring-2 focus:ring-marker"
+              />
+              <span className="text-xs text-stone-400">up to {MAX_CARDS}</span>
+            </label>
             <Button size="lg" onClick={submit} disabled={form.processing || outOfUploads}>
               {form.processing ? "Reading your file…" : "Make flashcards"}
             </Button>

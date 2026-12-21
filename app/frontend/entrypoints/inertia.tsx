@@ -1,7 +1,9 @@
 import { createInertiaApp } from '@inertiajs/react'
 import { watchSystemTheme } from '@/lib/theme'
+import { rememberTimeZone } from '@/lib/timeZone'
 
 watchSystemTheme()
+rememberTimeZone()
 
 void createInertiaApp({
   pages: "../pages",
