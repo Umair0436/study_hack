@@ -7,7 +7,7 @@ const ACCEPTED = ["pdf", "docx", "pptx", "txt", "md"]
 // Only these have pages (or slides) you can pick from.
 const PAGED = ["pdf", "pptx"]
 // Match FlashcardGenerator::CARD_COUNT and MAX_CARDS on the server.
-const DEFAULT_CARDS = 3
+const DEFAULT_CARDS = 10
 const MAX_CARDS = 50
 
 function extensionOf(name: string) {

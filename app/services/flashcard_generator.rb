@@ -8,7 +8,7 @@ class FlashcardGenerator
   class BusyError < Error; end
 
   # How many cards a deck gets when the person doesn't pick a number. Kept small to save AI usage.
-  CARD_COUNT = 3
+  CARD_COUNT = 10
   # The most cards someone can ask for in one set.
   MAX_CARDS = 50
   # Long PDFs are trimmed before sending, to stay inside free-tier limits.

@@ -66,7 +66,7 @@ class FlashcardGeneratorTest < ActiveSupport::TestCase
   end
 
   test "keeps at most CARD_COUNT cards" do
-    many = (1..10).map { |i| { question: "Q#{i}", answer: "A#{i}" } }.to_json
+    many = (1..FlashcardGenerator::CARD_COUNT + 5).map { |i| { question: "Q#{i}", answer: "A#{i}" } }.to_json
     assert_equal FlashcardGenerator::CARD_COUNT, FakeGenerator.new(NOTES, reply: many).call.size
   end
 
