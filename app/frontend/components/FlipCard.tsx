@@ -9,6 +9,8 @@ export type FlashCard = {
   due_on?: string | null
   /** Never studied yet. */
   new?: boolean
+  /** Reviewing it now counts toward the daily goal and streak. Repeats before it's due don't. */
+  counts?: boolean
   /** Days until the card would come back for each rating. */
   intervals?: Record<Rating, number>
 }

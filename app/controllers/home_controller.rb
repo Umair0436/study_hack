@@ -1,7 +1,7 @@
 class HomeController < InertiaController
   def index
     render inertia: "Home", props: {
-      uploads_left: Deck.uploads_left_today(Current.user),
+      sets_left: Current.user.sets_left,
       exams: upcoming_exams,
       review: DailyReview.new(Current.user).as_json
     }

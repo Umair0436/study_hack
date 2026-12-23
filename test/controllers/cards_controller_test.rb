@@ -78,6 +78,25 @@ class CardsControllerTest < ActionDispatch::IntegrationTest
     assert_equal Date.current + 4, @card.due_on
   end
 
+  test "reviewing the same card again doesn't add to the daily goal or streak" do
+    done = -> { DailyReview.new(users(:one)).then { [ it.done_today, it.streak ] } }
+    review = ->(rating) { post review_deck_card_path(@deck, @card), params: { rating: }, as: :json }
+
+    3.times { review.call("good") }
+    assert_equal [ 1, 1 ], done.call
+
+    travel_to 1.day.from_now do
+      sign_in_as users(:one)
+      2.times { review.call("good") }
+      assert_equal [ 1, 2 ], done.call, "due today, so it counts once"
+    end
+    travel_to 2.days.from_now do
+      sign_in_as users(:one)
+      review.call("good")
+      assert_equal 0, done.call.first, "not due yet"
+    end
+  end
+
   test "an unknown rating is refused" do
     post review_deck_card_path(@deck, @card), params: { rating: "meh" }, as: :json
     assert_response :unprocessable_entity

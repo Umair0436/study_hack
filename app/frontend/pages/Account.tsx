@@ -14,7 +14,7 @@ const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
   { value: "system", label: "System", icon: Monitor },
 ]
 
-type Props = { theme: Theme; daily_reminders: boolean; daily_goal: number; daily_goals: number[]; uploads_left: number; upload_limit: number }
+type Props = { theme: Theme; daily_reminders: boolean; daily_goal: number; daily_goals: number[]; sets_left: number; set_limit: number }
 
 /** One row of the settings card: title and hint on the left, the controls on the right. */
 function Section({ title, hint, danger = false, children }: { title: string; hint?: string; danger?: boolean; children: ReactNode }) {
@@ -29,7 +29,7 @@ function Section({ title, hint, danger = false, children }: { title: string; hin
   )
 }
 
-export default function Account({ theme: savedTheme, daily_reminders, daily_goal, daily_goals, uploads_left, upload_limit }: Props) {
+export default function Account({ theme: savedTheme, daily_reminders, daily_goal, daily_goals, sets_left, set_limit }: Props) {
   const { current_user, flash } = usePage<SharedProps>().props
 
   return (
@@ -50,7 +50,7 @@ export default function Account({ theme: savedTheme, daily_reminders, daily_goal
           <AppearanceSection saved={savedTheme} />
           <GoalSection saved={daily_goal} options={daily_goals} />
           <RemindersSection saved={daily_reminders} />
-          <UsageSection left={uploads_left} limit={upload_limit} />
+          <UsageSection left={sets_left} limit={set_limit} />
           <DeleteSection />
         </div>
       </div>
@@ -298,15 +298,15 @@ function UsageSection({ left, limit }: { left: number; limit: number }) {
   const used = limit - left
 
   return (
-    <Section title="Uploads today" hint="New study sets you can make today.">
+    <Section title="Study sets" hint="How many sets the AI can make for you. Deleting one doesn't give it back.">
       <div className="flex items-baseline justify-between text-sm">
         <span className="font-semibold">{used} of {limit} used</span>
-        <span className="text-stone-500">{left === 0 ? "None left today" : `${left} left`}</span>
+        <span className="text-stone-500">{left === 0 ? "None left" : `${left} left`}</span>
       </div>
       <div
         className="mt-2 h-2 overflow-hidden rounded-full bg-stone-100"
         role="progressbar"
-        aria-label="Uploads used today"
+        aria-label="Study sets used"
         aria-valuemin={0}
         aria-valuemax={limit}
         aria-valuenow={used}

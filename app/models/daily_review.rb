@@ -39,7 +39,7 @@ class DailyReview
     done_today.positive?
   end
 
-  # Cards rated today, across every set.
+  # Cards reviewed today that count, across every set.
   def done_today
     @done_today ||= user.study_days.find_by(day: today)&.cards_count || 0
   end

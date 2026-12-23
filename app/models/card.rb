@@ -21,13 +21,24 @@ class Card < ApplicationRecord
     !new_card? && due_on.present? && due_on <= today
   end
 
+  # Whether reviewing the card now counts toward the streak, daily goal and exam plan.
+  # A new card counts, and so does one whose review day has come, once a day at most.
+  # Going over a card again before then is just extra practice.
+  def counts?(today = Date.current)
+    (new_card? || due?(today)) && (counted_on.nil? || counted_on < today)
+  end
+
   # Records how well you knew the card and works out when to show it next.
   # Again means you forgot it: it comes back today and starts over.
+  # Knowing it before its review day changes nothing, so extra practice doesn't push that day away.
   def rate!(rating, now: Time.current)
     rating = rating.to_s
     raise ArgumentError, "unknown rating #{rating.inspect}" unless RATINGS.include?(rating)
 
     today = now.to_date
+    self.counted_on = today if counts?(today)
+    return update!(last_studied_at: now) if early?(today) && rating != "again"
+
     # The gap is worked out from the card as it was before this rating.
     self.interval_days = next_interval(rating)
     if rating == "again"
@@ -45,11 +56,18 @@ class Card < ApplicationRecord
   end
 
   # Days until the card would come back for each rating, so the buttons can say "3 days".
-  def preview_intervals
-    RATINGS.index_with { |rating| next_interval(rating) }
+  def preview_intervals(today = Date.current)
+    RATINGS.index_with do |rating|
+      early?(today) && rating != "again" ? (due_on - today).to_i : next_interval(rating)
+    end
   end
 
   private
+
+  # Studied before, and its next review day hasn't come yet.
+  def early?(today)
+    due_on.present? && due_on > today
+  end
 
   def next_interval(rating)
     days =

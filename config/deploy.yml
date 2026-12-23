@@ -1,6 +1,6 @@
-# Deploys StudyHack to one DigitalOcean server with Kamal: bin/kamal setup (first time), bin/kamal deploy (after).
+# Deploys StudyHack to one server (CloudsVPS) with Kamal: bin/kamal setup (first time), bin/kamal deploy (after).
 <%
-  server_ip = "SERVER_IP"
+  server_ip = "43.166.128.238"
   # Free address that points at the server's IP, so HTTPS works before there's a real domain.
   # Once you have a domain, point it at the server and put it here instead.
   app_host = "#{server_ip.tr(".", "-")}.sslip.io"
@@ -11,6 +11,10 @@ image: studydrop
 servers:
   web:
     - <%= server_ip %>
+
+# This server logs in as ubuntu, not root.
+ssh:
+  user: ubuntu
 
 # HTTPS certificate from Let's Encrypt, renewed automatically.
 proxy:

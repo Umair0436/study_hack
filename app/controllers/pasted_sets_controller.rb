@@ -1,5 +1,5 @@
 # Makes a study set from pasted cards, for students who already have their questions and answers.
-# It doesn't count toward the daily upload limit, since there's no file and no AI.
+# It doesn't count toward the study set limit, since there's no file and no AI.
 class PastedSetsController < InertiaController
   rate_limit to: 20, within: 1.minute, with: -> { redirect_to root_path, alert: "Slow down a little and try again." }
 

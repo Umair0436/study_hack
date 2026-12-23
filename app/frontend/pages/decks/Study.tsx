@@ -10,7 +10,7 @@ type Props = {
   cards: FlashCard[]
   /** "today" studies just today's cards from the exam plan; "due" the cards due for review. */
   mode: "today" | "due" | "all"
-  /** Cards rated today across every set (before this page), and the student's daily goal. */
+  /** Cards that counted today across every set (before this page), and the student's daily goal. */
   daily_goal: { done_today: number; goal: number }
 }
 
@@ -51,11 +51,11 @@ export default function Study({ deck, cards, mode, daily_goal }: Props) {
   // Which cards this round uses: all of them, or only the ones missed last round.
   const [roundCards, setRoundCards] = useState(cards)
   const [round, setRound] = useState(0)
-  // Every rating sent from this page counts toward today's goal, like it does on the server.
-  // The page's props refresh when a round's score is saved, and then already include these ratings.
+  // New and due cards count toward today's goal, once each, like they do on the server.
+  // The page's props refresh when a round's score is saved, and then already include these cards.
   const [startDone] = useState(daily_goal.done_today)
-  const [rated, setRated] = useState(0)
-  const goal = { done: Math.max(daily_goal.done_today, startDone + rated), goal: daily_goal.goal }
+  const [countedIds, setCountedIds] = useState<Set<number>>(new Set())
+  const goal = { done: Math.max(daily_goal.done_today, startDone + countedIds.size), goal: daily_goal.goal }
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -67,7 +67,8 @@ export default function Study({ deck, cards, mode, daily_goal }: Props) {
         mode={mode}
         isFullDeck={roundCards.length === cards.length}
         goal={goal}
-        onRated={() => setRated((n) => n + 1)}
+        repeats={roundCards.filter((c) => !c.counts || countedIds.has(c.id)).length}
+        onRated={(card) => { if (card.counts) setCountedIds((ids) => new Set(ids).add(card.id)) }}
         onRestart={() => {
           setRoundCards(cards)
           setRound((r) => r + 1)
@@ -81,17 +82,21 @@ export default function Study({ deck, cards, mode, daily_goal }: Props) {
   )
 }
 
-function StudyRound({ deck, cards, mode, isFullDeck, goal, onRated, onRestart, onStudyMissed }: {
+function StudyRound({ deck, cards, mode, isFullDeck, goal, repeats: repeatsNow, onRated, onRestart, onStudyMissed }: {
   deck: Props["deck"]
   cards: FlashCard[]
   mode: Props["mode"]
   isFullDeck: boolean
   goal: Goal
-  onRated: () => void
+  /** How many of the cards don't count toward the goal, because they were reviewed before and aren't due. */
+  repeats: number
+  onRated: (card: FlashCard) => void
   onRestart: () => void
   onStudyMissed: (missed: FlashCard[]) => void
 }) {
   const [queue, setQueue] = useState(() => shuffle(cards))
+  // As it was when the round started; cards stop counting as they're reviewed.
+  const [repeats] = useState(repeatsNow)
   const [flipped, setFlipped] = useState(false)
   const [missedIds, setMissedIds] = useState<Set<number>>(new Set())
   const [doneIds, setDoneIds] = useState<Set<number>>(new Set())
@@ -110,7 +115,7 @@ function StudyRound({ deck, cards, mode, isFullDeck, goal, onRated, onRestart, o
     if (!reported.current.has(card.id)) {
       reported.current.add(card.id)
       void sendJSON("POST", `/sets/${deck.id}/cards/${card.id}/review`, { rating })
-      onRated()
+      onRated(card)
     }
     setFlipped(false)
     if (knew) {
@@ -178,6 +183,7 @@ function StudyRound({ deck, cards, mode, isFullDeck, goal, onRated, onRestart, o
             deckId={deck.id}
             mode={mode}
             goal={goal}
+            repeats={repeats}
             onRestart={onRestart}
             onStudyMissed={() => onStudyMissed(missedCards)}
           />
@@ -230,9 +236,10 @@ function StudyRound({ deck, cards, mode, isFullDeck, goal, onRated, onRestart, o
   )
 }
 
-function Summary({ total, knownFirstTry, missed, deckId, mode, goal, onRestart, onStudyMissed }: {
+function Summary({ total, knownFirstTry, missed, deckId, mode, goal, repeats, onRestart, onStudyMissed }: {
   mode: Props["mode"]
   goal: Goal
+  repeats: number
   total: number
   knownFirstTry: number
   missed: FlashCard[]
@@ -260,6 +267,11 @@ function Summary({ total, knownFirstTry, missed, deckId, mode, goal, onRestart, 
       </p>
 
       <GoalStatus goal={goal} />
+      {repeats > 0 && (
+        <p className="mx-auto mt-3 max-w-sm text-sm text-stone-500">
+          {repeats === total ? "These cards" : `${repeats} card${repeats === 1 ? "" : "s"}`} didn't count this time. New cards count, and old ones count again when they're due.
+        </p>
+      )}
 
       {missed.length > 0 && (
         <div className="mt-8 text-left">

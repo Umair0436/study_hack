@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -56,6 +56,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_140000) do
     t.integer "reps", default: 0, null: false
     t.integer "lapses", default: 0, null: false
     t.date "due_on"
+    t.date "counted_on"
     t.index ["deck_id"], name: "index_cards_on_deck_id"
   end
 
@@ -73,6 +74,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_140000) do
     t.integer "page_to"
     t.integer "card_count"
     t.boolean "pasted", default: false, null: false
+    t.datetime "adding_cards_since"
     t.index ["user_id"], name: "index_decks_on_user_id"
   end
 
@@ -128,6 +130,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_140000) do
     t.date "reminder_sent_on"
     t.integer "daily_goal", default: 20, null: false
     t.string "time_zone", default: "UTC", null: false
+    t.integer "sets_made", default: 0, null: false
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
   end
 

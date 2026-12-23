@@ -34,7 +34,7 @@ class ExamPlanTest < ActiveSupport::TestCase
 
   test "studying today counts toward today's goal" do
     travel_to @today.noon do
-      @cards.first(2).each { |c| c.update!(known: false, last_studied_at: Time.current) }
+      @cards.first(2).each { |c| c.rate!("again") }
       assert_equal 2, plan.goal_today
       assert_equal 2, plan.done_today
       assert_equal 0, plan.left_today
@@ -77,6 +77,16 @@ class ExamPlanTest < ActiveSupport::TestCase
       assert_equal 1, plan.done_today
       assert_not_includes plan.todays_cards, @cards.first
       assert_includes plan.todays_cards, @cards.second
+    end
+  end
+
+  test "going over a card again before it's due doesn't do any of today's work" do
+    travel_to(@today.noon - 1.day) { @cards.first(2).each { |c| c.rate!("easy") } }
+    travel_to @today.noon do
+      before = plan.as_json
+      @cards.first(2).each { |c| c.rate!("good") }
+      assert_equal before, plan.as_json
+      assert_equal 0, plan.done_today
     end
   end
 

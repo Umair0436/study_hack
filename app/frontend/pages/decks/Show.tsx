@@ -4,6 +4,7 @@ import { AlertCircle, ArrowRight, CalendarDays, CheckCircle2, ClipboardPaste, Gr
 import { AppLayout } from "@/components/AppLayout"
 import { Button, deckColour } from "@/components/ui"
 import { FlipCard, type FlashCard } from "@/components/FlipCard"
+import { HackerLoading } from "@/components/HackerLoading"
 import { ImportCards } from "@/components/ImportCards"
 import { countdownLabel, formatExamDate, ReadinessBar, urgencyClass, type ExamPlan } from "@/components/Exam"
 
@@ -43,7 +44,7 @@ export default function DeckShow({ deck, cards, due_count, new_count, last_sessi
   // While the AI works in the background, check back every 2 seconds.
   useEffect(() => {
     if (deck.status !== "processing") return
-    const timer = setInterval(() => router.reload({ only: ["deck", "cards", "decks"] }), 2000)
+    const timer = setInterval(() => router.reload({ only: ["deck", "cards", "decks", "due_count", "new_count", "exam"] }), 2000)
     return () => clearInterval(timer)
   }, [deck.status])
 
@@ -86,7 +87,7 @@ export default function DeckShow({ deck, cards, due_count, new_count, last_sessi
       </div>
 
       <div className="mt-10">
-        {deck.status === "processing" && <Generating />}
+        {deck.status === "processing" && <HackerLoading title={deck.title} words={deck.word_count} />}
 
         {deck.status === "failed" && (
           <StatusBox tone="error" icon={<AlertCircle className="size-7" />} title="Couldn't make flashcards" text={deck.error_message ?? undefined}>
@@ -95,7 +96,7 @@ export default function DeckShow({ deck, cards, due_count, new_count, last_sessi
         )}
 
         {deck.status === "ready" && cards.length === 0 && (
-          <EmptySet deckId={deck.id} pasted={deck.pasted} onGenerate={generate} generating={generating} />
+          <EmptySet deckId={deck.id} />
         )}
 
         {deck.status === "ready" && cards.length > 0 && (
@@ -113,7 +114,7 @@ export default function DeckShow({ deck, cards, due_count, new_count, last_sessi
         )}
 
         {deck.status === "ready" && cards.length > 0 && (
-          <CardViewer key={cards.map((c) => c.id).join("-")} cards={cards} onRegenerate={deck.pasted ? undefined : generate} generating={generating} />
+          <CardViewer key={cards.map((c) => c.id).join("-")} cards={cards} />
         )}
 
         {deck.status === "ready" && cards.length > 0 && (
@@ -306,7 +307,7 @@ function StudyBanner({ deckId, cardCount, dueCount, newCount, last }: {
   )
 }
 
-function CardViewer({ cards, onRegenerate, generating }: { cards: Card[]; onRegenerate?: () => void; generating: boolean }) {
+function CardViewer({ cards }: { cards: Card[] }) {
   const [index, setIndex] = useState(0)
   const [flipped, setFlipped] = useState(false)
   const card = cards[index]
@@ -333,15 +334,6 @@ function CardViewer({ cards, onRegenerate, generating }: { cards: Card[]; onRege
         <p className="text-sm font-semibold text-stone-500">
           Card <span className="text-stone-900">{index + 1}</span> of {cards.length}
         </p>
-        {onRegenerate && (
-          <button
-            onClick={onRegenerate}
-            disabled={generating}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-stone-500 transition hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50"
-          >
-            <RotateCcw className="size-3.5" /> New cards
-          </button>
-        )}
       </div>
 
       <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped(!flipped)} />
@@ -531,48 +523,12 @@ function IconButton({ label, onClick, disabled, danger, children }: {
   )
 }
 
-/** A set with no cards yet: let the AI make them from the notes, or paste your own. */
-function EmptySet({ deckId, pasted, onGenerate, generating }: {
-  deckId: number
-  pasted: boolean
-  onGenerate: () => void
-  generating: boolean
-}) {
-  const [pasting, setPasting] = useState(pasted)
-
-  if (pasting) {
-    return (
-      <div className="mx-auto max-w-xl rounded-3xl bg-white p-6 ring-1 ring-stone-200/70">
-        <p className="mb-4 text-lg font-semibold">{pasted ? "No cards yet" : "Paste your own cards"}</p>
-        <ImportCards deckId={deckId} onDone={pasted ? undefined : () => setPasting(false)} />
-      </div>
-    )
-  }
-
+/** A ready set with no cards left. The AI makes cards once per set, so new ones are pasted in. */
+function EmptySet({ deckId }: { deckId: number }) {
   return (
-    <StatusBox icon={<Sparkles className="size-7" />} title="Your notes are ready" text="Let the AI turn them into flashcards.">
-      <div className="flex flex-col items-center gap-3">
-        <Button size="lg" onClick={onGenerate} disabled={generating}><Sparkles className="size-4" /> Make flashcards</Button>
-        <button type="button" onClick={() => setPasting(true)} className="text-sm font-semibold text-stone-500 hover:text-stone-900">
-          or paste your own cards
-        </button>
-      </div>
-    </StatusBox>
-  )
-}
-
-function Generating() {
-  return (
-    <div className="rounded-3xl bg-white p-10 text-center ring-1 ring-stone-200/70">
-      <div className="relative mx-auto h-24 w-36">
-        <div className="absolute inset-x-4 top-0 h-20 rotate-[-8deg] animate-pulse rounded-2xl bg-stone-200" />
-        <div className="absolute inset-x-2 top-1 h-20 rotate-[4deg] animate-pulse rounded-2xl bg-marker-soft [animation-delay:150ms]" />
-        <div className="absolute inset-x-0 top-2 grid h-20 place-items-center rounded-2xl bg-marker text-stone-900 ring-1 ring-stone-900/10">
-          <Sparkles className="size-7 animate-pulse" />
-        </div>
-      </div>
-      <p className="mt-6 text-lg font-semibold">Making your flashcards…</p>
-      <p className="mt-1 text-sm text-stone-500">The AI is reading your notes. This takes 10 to 30 seconds.</p>
+    <div className="mx-auto max-w-xl rounded-3xl bg-white p-6 ring-1 ring-stone-200/70">
+      <p className="mb-4 text-lg font-semibold">No cards yet</p>
+      <ImportCards deckId={deckId} />
     </div>
   )
 }

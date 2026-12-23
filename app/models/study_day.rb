@@ -1,4 +1,4 @@
-# A day the student rated at least one card in Study mode. Consecutive days make a streak.
+# A day the student reviewed at least one card that counts (see Card#counts?). Consecutive days make a streak.
 class StudyDay < ApplicationRecord
   belongs_to :user
 

@@ -1,6 +1,5 @@
 class Deck < ApplicationRecord
   STATUSES = %w[processing ready failed].freeze
-  DAILY_UPLOAD_LIMIT = 5
 
   belongs_to :user
   # The uploaded study file. Named `pdf` from when only PDFs worked; it can be any accepted type.
@@ -17,13 +16,20 @@ class Deck < ApplicationRecord
 
   scope :recent, -> { order(created_at: :desc) }
 
-  # Counted by the UTC day, not the student's time zone, so changing the browser's zone can't free up uploads.
-  def self.uploads_left_today(user)
-    [ DAILY_UPLOAD_LIMIT - user.decks.where(pasted: false, created_at: Time.now.utc.all_day).count, 0 ].max
-  end
-
   def exam_plan
     ExamPlan.for(self)
+  end
+
+  # Questions the student already has from this same file, in this set and any other. Newest first.
+  def questions_already_made
+    ids = [ id ] | sets_from_same_file.ids
+    Card.unscoped.where(deck_id: ids).order(id: :desc).limit(FlashcardGenerator::MAX_AVOIDED).pluck(:question)
+  end
+
+  # An older set from the same file is still getting its cards, so its questions aren't known yet.
+  # Ignores a set that has been stuck for a while.
+  def waiting_for_earlier_set?
+    sets_from_same_file.where(status: "processing", id: ...id, updated_at: 5.minutes.ago..).exists?
   end
 
   def generate_cards_later
@@ -32,6 +38,13 @@ class Deck < ApplicationRecord
   end
 
   private
+
+  # The student's sets made from this exact file, even if it was renamed or other pages were picked.
+  def sets_from_same_file
+    return Deck.none unless pdf.attached?
+
+    user.decks.joins(:pdf_blob).where(active_storage_blobs: { checksum: pdf.blob.checksum })
+  end
 
   def exam_date_is_sensible
     return if exam_on.nil?

@@ -49,3 +49,6 @@
 # Ignore Docker-related files
 /.dockerignore
 /Dockerfile*
+
+# Only runs on the Mac, so editing it should not rebuild the app.
+/bin/share

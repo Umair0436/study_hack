@@ -3,8 +3,8 @@ require "test_helper"
 class PastedSetsControllerTest < ActionDispatch::IntegrationTest
   setup { sign_in_as users(:one) }
 
-  test "makes a ready set from pasted cards without using an upload" do
-    uploads_before = Deck.uploads_left_today(users(:one))
+  test "makes a ready set from pasted cards, even with no sets left" do
+    users(:one).update!(sets_made: User::SET_LIMIT)
     assert_difference("Deck.count") do
       post pasted_sets_path, params: { title: "  Spanish words ", text: "Hola - Hello\nGracias - Thank you" }
     end
@@ -14,7 +14,7 @@ class PastedSetsControllerTest < ActionDispatch::IntegrationTest
     assert deck.pasted?
     assert_equal "ready", deck.status
     assert_equal [ "Hola", "Gracias" ], deck.cards.map(&:question)
-    assert_equal uploads_before, Deck.uploads_left_today(users(:one))
+    assert_equal User::SET_LIMIT, users(:one).reload.sets_made
   end
 
   test "needs a name" do

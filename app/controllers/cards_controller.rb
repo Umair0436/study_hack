@@ -46,7 +46,7 @@ class CardsController < InertiaController
 
     fresh = CardRewriter.new(@card).call
     @card.update!(question: fresh[:question], answer: fresh[:answer], known: false, last_studied_at: nil,
-                  due_on: nil, reps: 0, interval_days: 0, lapses: 0, ease: 2.5)
+                  due_on: nil, counted_on: nil, reps: 0, interval_days: 0, lapses: 0, ease: 2.5)
     redirect_to deck_path(@deck), notice: "Here's a new version of that card."
   rescue FlashcardGenerator::Error => e
     redirect_to deck_path(@deck), notice: e.message
@@ -58,8 +58,12 @@ class CardsController < InertiaController
     rating = params[:rating].presence || (ActiveModel::Type::Boolean.new.cast(params[:knew]) ? "good" : "again")
     return head :unprocessable_entity unless Card::RATINGS.include?(rating)
 
-    @card.rate!(rating)
-    StudyDay.record!(Current.user)
+    # Locked, so a double tap can't count the card twice.
+    @card.with_lock do
+      counts = @card.counts?
+      @card.rate!(rating)
+      StudyDay.record!(Current.user) if counts
+    end
     head :no_content
   end
 

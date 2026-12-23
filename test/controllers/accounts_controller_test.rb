@@ -26,12 +26,12 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_not_equal "hacker@example.com", user.email_address
   end
 
-  test "the account page gets the theme and today's uploads" do
+  test "the account page gets the theme and the sets left" do
     get account_path
     props = page_props
     assert_equal "system", props["theme"]
-    assert_equal Deck::DAILY_UPLOAD_LIMIT, props["upload_limit"]
-    assert_equal Deck.uploads_left_today(users(:one)), props["uploads_left"]
+    assert_equal User::SET_LIMIT, props["set_limit"]
+    assert_equal users(:one).sets_left, props["sets_left"]
   end
 
   # Password

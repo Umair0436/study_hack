@@ -4,26 +4,31 @@ class DecksController < InertiaController
 
   # Stands in for "to the end" when only a first page is given; the extractor stops at the real last page.
   LAST_PAGE = 100_000
+  NO_SETS_LEFT = "You've made all #{User::SET_LIMIT} of your study sets. You can still study them and paste your own cards."
 
+  # Takes one file or several. Each file becomes its own study set and uses one of the student's sets.
   def create
-    if Deck.uploads_left_today(Current.user).zero?
-      return upload_error("You've used all #{Deck::DAILY_UPLOAD_LIMIT} uploads for today. Come back tomorrow.")
+    files = uploaded_files
+    left = Current.user.sets_left
+    return upload_error(NO_SETS_LEFT) if left.zero?
+    return upload_error("Choose a file to upload.") if files.empty?
+    if files.size > left
+      return upload_error("You have #{helpers.pluralize(left, 'study set')} left, but you picked #{files.size} files.")
     end
 
-    file = params[:pdf]
-    deck = Current.user.decks.build(title: title_from(file), pdf: file, card_count: params[:card_count].to_s.strip.presence)
-    return upload_error(deck.errors[:pdf].first || deck.errors[:card_count].first || deck.errors.full_messages.first) unless deck.valid?
+    # A file that can't be read doesn't stop the others.
+    decks, errors = [], []
+    files.each do |file|
+      deck, error = make_deck(file)
+      decks << deck if deck
+      errors << (files.one? ? error : "#{file.original_filename.truncate(60)}: #{error}") if error
+    end
 
-    pages, range_error = page_range_from(params, file.original_filename)
-    return upload_error(range_error) if range_error
+    return upload_error(errors) if decks.empty?
+    return redirect_to deck_path(decks.first) if files.one?
 
-    result = DocumentTextExtractor.new(file.tempfile, file.original_filename, pages:).call
-    return upload_error(result.error) unless result.success?
-
-    page_to = pages && [ pages.last, result.page_count ].compact.min
-    deck.update!(source_text: result.text, page_count: result.page_count, page_from: pages&.first, page_to:)
-    deck.generate_cards_later
-    redirect_to deck_path(deck)
+    redirect_to decks_path, notice: "Making flashcards from #{helpers.pluralize(decks.size, 'file')}.",
+                            inertia: { errors: errors.any? ? { pdf: errors } : {} }
   end
 
   # Every study set, newest first, with how far along you are in each.
@@ -115,12 +120,11 @@ class DecksController < InertiaController
     }
   end
 
+  # Tries again when the AI couldn't make the set's cards. A set that has had its cards
+  # never gets another batch, to save AI usage.
   def generate
     deck = Current.user.decks.find(params[:id])
-    # A pasted set has no notes for the AI to read.
-    return redirect_to deck_path(deck), notice: "This set was made from pasted cards, so there are no notes for the AI to use." if deck.pasted?
-
-    deck.generate_cards_later unless deck.status == "processing"
+    deck.generate_cards_later if deck.status == "failed"
     redirect_to deck_path(deck)
   end
 
@@ -131,13 +135,48 @@ class DecksController < InertiaController
 
   private
 
-  # With schedule: true, each card also says when it's due and how long each rating would push it back.
+  # The upload box sends a list of files (pdf[]); a single plain pdf works too.
+  def uploaded_files
+    Array.wrap(params[:pdf]).select { |file| file.respond_to?(:original_filename) }
+  end
+
+  # Reads one file and starts making its cards. Returns [deck, nil], or [nil, error] if the file can't be used.
+  def make_deck(file)
+    deck = Current.user.decks.build(title: title_from(file), pdf: file, card_count: params[:card_count].to_s.strip.presence)
+    return [ nil, deck.errors[:pdf].first || deck.errors[:card_count].first || deck.errors.full_messages.first ] unless deck.valid?
+
+    pages, range_error = page_range_from(params, file.original_filename)
+    return [ nil, range_error ] if range_error
+
+    result = read_text(file, pages)
+    return [ nil, result.error ] unless result.success?
+
+    page_to = pages && [ pages.last, result.page_count ].compact.min
+    saved = Current.user.use_set do
+      deck.update!(source_text: result.text, page_count: result.page_count, page_from: pages&.first, page_to:)
+    end
+    return [ nil, NO_SETS_LEFT ] unless saved
+
+    deck.generate_cards_later
+    [ deck, nil ]
+  end
+
+  # An odd file can break the reader in ways it doesn't expect. Skip that file instead of losing the whole upload.
+  def read_text(file, pages)
+    DocumentTextExtractor.new(file.tempfile, file.original_filename, pages:).call
+  rescue StandardError => e
+    Rails.logger.error("[DecksController] couldn't read an upload: #{e.class}: #{e.message}")
+    DocumentTextExtractor::Result.new(error: "We couldn't read this file. It may be damaged or password-protected.")
+  end
+
+  # With schedule: true, each card also says when it's due, how long each rating would push it back,
+  # and whether reviewing it now counts toward the daily goal.
   def card_props(cards, schedule: false)
     cards.map do |c|
       props = { id: c.id, question: c.question, answer: c.answer, known: c.known }
       next props unless schedule
 
-      props.merge(due_on: c.due_on, new: c.new_card?, intervals: c.preview_intervals)
+      props.merge(due_on: c.due_on, new: c.new_card?, counts: c.counts?, intervals: c.preview_intervals)
     end
   end
 
@@ -149,8 +188,6 @@ class DecksController < InertiaController
   end
 
   def title_from(file)
-    return "Untitled set" unless file.respond_to?(:original_filename)
-
     File.basename(file.original_filename.to_s, ".*").tr("_-", "  ").squish.first(120).presence || "Untitled set"
   end
 
@@ -169,7 +206,7 @@ class DecksController < InertiaController
     [ from..to, nil ]
   end
 
-  def upload_error(message)
-    redirect_to root_path, inertia: { errors: { pdf: message } }
+  def upload_error(messages)
+    redirect_to root_path, inertia: { errors: { pdf: Array(messages) } }
   end
 end

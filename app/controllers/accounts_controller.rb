@@ -10,8 +10,8 @@ class AccountsController < InertiaController
       daily_reminders: Current.user.daily_reminders,
       daily_goal: Current.user.daily_goal,
       daily_goals: User::DAILY_GOALS,
-      uploads_left: Deck.uploads_left_today(Current.user),
-      upload_limit: Deck::DAILY_UPLOAD_LIMIT
+      sets_left: Current.user.sets_left,
+      set_limit: User::SET_LIMIT
     }
   end
 

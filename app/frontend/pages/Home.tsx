@@ -28,7 +28,7 @@ type DailyReview = {
   items: { id: number; title: string; count: number; mode: "today" | "due" }[]
 }
 
-export default function Home({ uploads_left, exams, review }: { uploads_left: number; exams: UpcomingExam[]; review: DailyReview }) {
+export default function Home({ sets_left, exams, review }: { sets_left: number; exams: UpcomingExam[]; review: DailyReview }) {
   const { current_user, decks } = usePage<SharedProps>().props
   const firstName = current_user?.name.split(" ")[0]
 
@@ -52,7 +52,7 @@ export default function Home({ uploads_left, exams, review }: { uploads_left: nu
 
       {exams.length > 0 && <UpcomingExams exams={exams} />}
 
-      <PdfUploader uploadsLeft={uploads_left} />
+      <PdfUploader setsLeft={sets_left} />
       <PasteNewSet />
 
       <section className="mt-10">

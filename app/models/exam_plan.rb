@@ -39,7 +39,7 @@ class ExamPlan
   end
 
   def done_today
-    studied_today.size
+    counted_today.size
   end
 
   # Today's work: every review that's due, plus today's share of the cards you don't know yet.
@@ -78,18 +78,19 @@ class ExamPlan
     @cards ||= deck.cards.to_a
   end
 
-  def studied_today
-    @studied_today ||= cards.select { |c| c.last_studied_at && c.last_studied_at.to_date == today }
+  # Cards done today. Extra practice on cards that weren't due is left out, so it can't replace learning new ones.
+  def counted_today
+    @counted_today ||= cards.select { |c| c.counted_on == today }
   end
 
-  # Cards you don't know yet and haven't studied today.
+  # Cards you don't know yet and haven't done today.
   def to_learn
-    @to_learn ||= cards.reject { |c| c.known || studied_today.include?(c) }
+    @to_learn ||= cards.reject { |c| c.known || counted_today.include?(c) }
   end
 
   # Cards you knew before whose next review day has come (spaced repetition).
   def reviews_due
-    @reviews_due ||= cards.select { |c| c.known && c.due?(today) && !studied_today.include?(c) }
+    @reviews_due ||= cards.select { |c| c.known && c.due?(today) && !counted_today.include?(c) }
   end
 
   # The cards you don't know yet are spread over the days left, so missing a day just makes the next days bigger.
@@ -97,8 +98,8 @@ class ExamPlan
   def new_left_today
     @new_left_today ||= begin
       study_days = [ days_left, 1 ].max
-      share = ((to_learn.size + studied_today.size).to_f / study_days).ceil
-      [ [ share - studied_today.size, 0 ].max, to_learn.size ].min
+      share = ((to_learn.size + counted_today.size).to_f / study_days).ceil
+      [ [ share - counted_today.size, 0 ].max, to_learn.size ].min
     end
   end
 end

@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react"
-import { Head, Link } from "@inertiajs/react"
+import { useEffect, useMemo, useState } from "react"
+import { Head, Link, router, usePage } from "@inertiajs/react"
 import { ArrowRight, Layers, Loader2, Search } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
 import { NewSetButton } from "@/components/NewSetButton"
@@ -42,6 +42,18 @@ export default function StudySets({ sets }: { sets: StudySet[] }) {
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<Sort>("recent")
 
+  // Files left out of an upload of several. Kept here because the refresh below clears the page's errors.
+  const { errors } = usePage<{ errors: { pdf?: string[] } }>().props
+  const [skipped] = useState(errors?.pdf ?? [])
+
+  // While the AI works in the background, check back every 2 seconds.
+  const making = sets.some((s) => s.status === "processing")
+  useEffect(() => {
+    if (!making) return
+    const timer = setInterval(() => router.reload({ only: ["sets", "decks"] }), 2000)
+    return () => clearInterval(timer)
+  }, [making])
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = q ? sets.filter((s) => s.title.toLowerCase().includes(q)) : [...sets]
@@ -68,6 +80,13 @@ export default function StudySets({ sets }: { sets: StudySet[] }) {
           </div>
           <NewSetButton onDashboard={false} />
         </div>
+
+        {skipped.length > 0 && (
+          <div role="alert" className="mt-6 space-y-1 rounded-xl bg-red-50 px-4 py-3 text-sm break-words text-red-700 ring-1 ring-red-200">
+            <p className="font-semibold">{skipped.length === 1 ? "1 file wasn't added" : `${skipped.length} files weren't added`}</p>
+            {skipped.map((message) => <p key={message}>{message}</p>)}
+          </div>
+        )}
 
         {sets.length === 0 ? (
           <div className="mt-10 rounded-3xl bg-white p-12 text-center ring-1 ring-stone-200/70">

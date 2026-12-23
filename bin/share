@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Puts StudyHack online from this Mac with a free public link (Cloudflare quick tunnel).
+# Anyone with the link can use the app while this script is running and the Mac is awake.
+# Stop it with Ctrl+C. The link changes every time you start it.
+#
+# Everything runs in Docker: the app, from the same image a real server would use, and the tunnel.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+PORT="${PORT:-3200}"
+APP=studyhack-share
+TUNNEL=studyhack-tunnel
+TUNNEL_IMAGE=cloudflare/cloudflared:2026.12.2
+
+docker info >/dev/null 2>&1 || { echo "Docker isn't running. Open Docker Desktop, wait a moment, and try again."; exit 1; }
+for f in .env .env.production.local config/master.key; do
+  [ -f "$f" ] || { echo "Missing $f"; exit 1; }
+done
+
+stop() {
+  trap - EXIT INT TERM
+  echo; echo "→ Taking StudyHack offline…"
+  docker rm -f "$TUNNEL" "$APP" >/dev/null 2>&1 || true
+  echo "Done. The link no longer works."
+  exit
+}
+trap stop EXIT INT TERM
+
+# Reads one setting from an env file, without the quotes around it. Never prints it.
+setting() { sed -n "s/^$1=//p" "$2" | head -1 | sed -E "s/^\"(.*)\"$/\1/; s/^'(.*)'$/\1/"; }
+for name in GEMINI_API_KEY GEMINI_MODEL GEMINI_FALLBACK_MODEL SMTP_ADDRESS SMTP_PORT SMTP_USERNAME SMTP_PASSWORD MAIL_FROM; do
+  export "$name=$(setting "$name" .env)"
+done
+export DATABASE_URL="$(setting DATABASE_URL .env.production.local)"
+export RAILS_MASTER_KEY="$(cat config/master.key)"
+
+echo "→ Building the app (quick if nothing changed)…"
+docker build -q --platform linux/amd64 -t studyhack . >/dev/null
+
+echo "→ Opening the public link…"
+docker network inspect "$APP" >/dev/null 2>&1 || docker network create "$APP" >/dev/null
+docker rm -f "$TUNNEL" "$APP" >/dev/null 2>&1 || true
+# Some networks can only reach one of Cloudflare's addresses, so use one that answers.
+HOST_ARG=()
+for ip in $(dig +short api.trycloudflare.com | grep -E '^[0-9.]+$' || true); do
+  if nc -z -G 3 "$ip" 443 >/dev/null 2>&1; then
+    HOST_ARG=(--add-host "api.trycloudflare.com:$ip")
+    break
+  fi
+done
+docker run -d --name "$TUNNEL" --platform linux/amd64 --network "$APP" ${HOST_ARG[@]+"${HOST_ARG[@]}"} \
+  "$TUNNEL_IMAGE" tunnel --no-autoupdate --url "http://$APP:10000" >/dev/null
+LINK=""
+for _ in $(seq 1 40); do
+  LINK="$(docker logs "$TUNNEL" 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | grep -v '//api\.' | head -1 || true)"
+  [ -z "$LINK" ] || break
+  sleep 1
+done
+[ -n "$LINK" ] || { echo "Cloudflare didn't give a link. Try again in a minute:"; docker logs --tail 3 "$TUNNEL"; exit 1; }
+export APP_HOST="${LINK#https://}"
+
+echo "→ Updating the database and starting the app…"
+docker run -d --name "$APP" --platform linux/amd64 --network "$APP" -p "127.0.0.1:$PORT:10000" \
+  -v studyhack_storage:/rails/storage \
+  -e APP_HOST -e DATABASE_URL -e RAILS_MASTER_KEY \
+  -e GEMINI_API_KEY -e GEMINI_MODEL -e GEMINI_FALLBACK_MODEL \
+  -e SMTP_ADDRESS -e SMTP_PORT -e SMTP_USERNAME -e SMTP_PASSWORD -e MAIL_FROM \
+  studyhack >/dev/null
+
+READY=""
+for _ in $(seq 1 90); do
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/up")" = 200 ] && READY=1 && break
+  sleep 1
+done
+[ -n "$READY" ] || { echo "The app didn't start:"; docker logs --tail 30 "$APP"; exit 1; }
+
+# Cloudflare can take a few minutes to switch a new link on.
+echo "→ Waiting for Cloudflare to switch the link on (can take up to 5 minutes)…"
+LIVE=""
+NAMESERVER="$(dig +short NS trycloudflare.com | head -1)"
+for _ in $(seq 1 100); do
+  [ -n "$(dig "@$NAMESERVER" +short +time=2 +tries=1 "$APP_HOST" A 2>/dev/null || true)" ] && LIVE=1 && break
+  sleep 3
+done
+[ -n "$LIVE" ] || echo "  Still not on. Give it a few more minutes, or press Ctrl+C and start again."
+
+# Stops the Mac going to sleep by itself while the site is up. Closing the lid still takes it offline.
+caffeinate -i -w $$ &
+
+echo
+echo "StudyHack is online:  $LINK"
+echo "Keep this window open. Press Ctrl+C to take it offline."
+docker wait "$TUNNEL" >/dev/null &
+wait $!

@@ -43,12 +43,36 @@ class GenerateFlashcardsJobTest < ActiveJob::TestCase
   test "asks the AI for the number of cards set on the deck" do
     @deck.update!(card_count: 7)
     asked = nil
-    FlashcardGenerator.define_singleton_method(:new) do |_text, card_count: nil|
+    FlashcardGenerator.define_singleton_method(:new) do |_text, card_count: nil, **|
       asked = card_count
       Object.new.tap { |f| f.define_singleton_method(:call) { [ { question: "Q", answer: "A" } ] } }
     end
     GenerateFlashcardsJob.perform_now(@deck)
     assert_equal 7, asked
+  ensure
+    FlashcardGenerator.singleton_class.send(:remove_method, :new)
+  end
+
+  test "tries again later while an older set from the same file is being made" do
+    older, newer = Array.new(2) do
+      users(:one).decks.create!(title: "Notes", status: "processing", pdf: { io: file_fixture("biology_notes.pdf").open, filename: "a.pdf" })
+    end
+    assert_enqueued_with(job: GenerateFlashcardsJob, args: [ newer ]) { GenerateFlashcardsJob.perform_now(newer) }
+    assert_equal "processing", newer.reload.status
+
+    with_fake_ai([ { question: "Q1", answer: "A1" } ]) { GenerateFlashcardsJob.perform_now(older) }
+    assert_no_enqueued_jobs { with_fake_ai([ { question: "Q2", answer: "A2" } ]) { GenerateFlashcardsJob.perform_now(newer) } }
+    assert_equal "ready", newer.reload.status
+  end
+
+  test "tells the AI which questions the student already has from the file" do
+    avoided = nil
+    FlashcardGenerator.define_singleton_method(:new) do |_text, avoid: [], **|
+      avoided = avoid
+      Object.new.tap { |f| f.define_singleton_method(:call) { [ { question: "Q", answer: "A" } ] } }
+    end
+    GenerateFlashcardsJob.perform_now(@deck)
+    assert_equal [ "Where does photosynthesis happen?" ], avoided
   ensure
     FlashcardGenerator.singleton_class.send(:remove_method, :new)
   end

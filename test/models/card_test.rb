@@ -67,6 +67,35 @@ class CardSchedulingTest < ActiveSupport::TestCase
     assert_equal @now.to_date + 2, @card.due_on
   end
 
+  test "a card counts when it's new or due, once a day" do
+    assert @card.counts?(@now.to_date)
+    rate("again")
+    assert @card.due?(@now.to_date)
+    assert_not @card.counts?(@now.to_date), "already counted today"
+    rate("good")
+    assert_not @card.counts?(@now.to_date)
+
+    assert @card.counts?(@now.to_date + 1), "due the next day"
+    rate("good", days_later: 1)
+    assert_not @card.counts?(@now.to_date + 1), "not due for 3 days"
+    assert @card.counts?(@now.to_date + 3)
+  end
+
+  test "knowing a card early doesn't push its review day away" do
+    rate("good")
+    schedule = @card.slice(:due_on, :interval_days, :reps, :ease)
+    2.times { rate("good") }
+    assert_equal schedule, @card.reload.slice(:due_on, :interval_days, :reps, :ease)
+    assert_equal({ "again" => 0, "hard" => 1, "good" => 1, "easy" => 1 }, @card.preview_intervals(@now.to_date))
+  end
+
+  test "forgetting a card early brings it back today" do
+    rate("easy")
+    rate("again", days_later: 1)
+    assert_equal @now.to_date, @card.due_on
+    assert_not @card.known
+  end
+
   test "preview says how far each rating would push the card" do
     assert_equal({ "again" => 0, "hard" => 1, "good" => 1, "easy" => 4 }, @card.preview_intervals)
   end

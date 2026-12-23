@@ -61,12 +61,95 @@ class DecksControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
   end
 
-  test "the daily limit is enforced" do
-    (Deck::DAILY_UPLOAD_LIMIT - 1).times { |i| users(:one).decks.create!(title: "d#{i}", status: "ready", pdf: file_fixture("biology_notes.pdf").open.then { |f| { io: f, filename: "x.pdf", content_type: "application/pdf" } }) }
-    assert_equal 0, Deck.uploads_left_today(users(:one))
-
-    assert_no_difference("Deck.count") { upload("biology_notes.pdf") }
+  test "a student can make only 3 sets" do
+    assert_difference("Deck.count", 3) { 4.times { upload("biology_notes.pdf") } }
     assert_redirected_to root_path
+    follow_redirect!
+    assert_match "You've made all 3 of your study sets", page_props["errors"]["pdf"].first
+    assert_equal 0, page_props["sets_left"]
+    assert_equal User::SET_LIMIT, users(:two).sets_left, "other students keep their own sets"
+  end
+
+  test "deleting sets doesn't give them back" do
+    3.times { upload("biology_notes.pdf") }
+    users(:one).decks.destroy_all
+    assert_no_difference("Deck.count") { upload("biology_notes.pdf") }
+  end
+
+  test "a file that can't be used doesn't use up a set" do
+    upload("empty.pdf")
+    assert_equal User::SET_LIMIT, users(:one).reload.sets_left
+  end
+
+  def upload_many(*names, **params)
+    files = names.map { |name| fixture_file_upload(name, name.end_with?(".pdf") ? "application/pdf" : "text/plain") }
+    post decks_path, params: { pdf: files, **params }
+  end
+
+  test "uploading several files makes a study set from each" do
+    assert_enqueued_jobs(3, only: GenerateFlashcardsJob) do
+      assert_difference("Deck.count", 3) { upload_many("biology_notes.pdf", "long.pdf", "not_a_pdf.txt", card_count: "7") }
+    end
+
+    assert_redirected_to decks_path
+    made = Deck.order(:id).last(3)
+    assert_equal [ "biology notes", "long", "not a pdf" ], made.map(&:title)
+    assert_equal [ 7, 7, 7 ], made.map(&:card_count)
+    assert_includes made.first.source_text, "Calvin cycle"
+    refute_includes made.last.source_text, "Calvin cycle"
+    assert_equal 0, users(:one).reload.sets_left
+
+    follow_redirect!
+    assert_equal "Making flashcards from 3 files.", page_props["flash"]["notice"]
+    assert_empty page_props["errors"]
+  end
+
+  test "a list with one file opens that study set" do
+    assert_difference("Deck.count") { upload_many("biology_notes.pdf") }
+    assert_redirected_to deck_path(Deck.last)
+  end
+
+  test "a file that can't be read doesn't stop the others" do
+    assert_difference("Deck.count", 2) { upload_many("biology_notes.pdf", "empty.pdf", "long.pdf") }
+    assert_redirected_to decks_path
+
+    follow_redirect!
+    assert_equal "Making flashcards from 2 files.", page_props["flash"]["notice"]
+    assert_equal 1, page_props["errors"]["pdf"].size
+    assert_match(/\Aempty\.pdf: We couldn't find text/, page_props["errors"]["pdf"].first)
+  end
+
+  test "a file that crashes the reader doesn't stop the others" do
+    original = DocumentTextExtractor.instance_method(:call)
+    DocumentTextExtractor.define_method(:call) { @extension == "pdf" ? raise(ArgumentError, "odd file") : original.bind_call(self) }
+    assert_difference("Deck.count", 1) { upload_many("biology_notes.pdf", "not_a_pdf.txt") }
+
+    follow_redirect!
+    assert_match(/\Abiology_notes\.pdf: We couldn't read this file/, page_props["errors"]["pdf"].first)
+  ensure
+    DocumentTextExtractor.define_method(:call, original)
+  end
+
+  test "when none of the files can be read, says why for each" do
+    assert_no_difference("Deck.count") { upload_many("empty.pdf", "empty.pdf") }
+    assert_redirected_to root_path
+    follow_redirect!
+    assert_equal 2, page_props["errors"]["pdf"].size
+  end
+
+  test "more files than the sets left are refused" do
+    left = users(:one).sets_left
+    assert_no_difference("Deck.count") { upload_many(*([ "biology_notes.pdf" ] * (left + 1))) }
+    assert_redirected_to root_path
+    follow_redirect!
+    assert_match "study sets left, but you picked #{left + 1} files", page_props["errors"]["pdf"].first
+  end
+
+  test "uploading nothing asks for a file" do
+    assert_no_difference("Deck.count") { post decks_path, params: { pdf: "" } }
+    assert_redirected_to root_path
+    follow_redirect!
+    assert_equal [ "Choose a file to upload." ], page_props["errors"]["pdf"]
   end
 
   test "shows your own deck" do
@@ -79,10 +162,24 @@ class DecksControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "generate starts making cards again" do
-    assert_enqueued_with(job: GenerateFlashcardsJob) { post generate_deck_path(decks(:biology)) }
+  test "generate tries again after the AI failed, without using another set" do
+    decks(:biology).update!(status: "failed", error_message: "The AI is busy.")
+    assert_no_difference(-> { users(:one).reload.sets_made }) do
+      assert_enqueued_with(job: GenerateFlashcardsJob) { post generate_deck_path(decks(:biology)) }
+    end
     assert_redirected_to deck_path(decks(:biology))
     assert_equal "processing", decks(:biology).reload.status
+  end
+
+  test "a set that has had its cards can't get more from the AI" do
+    assert_no_enqueued_jobs { post generate_deck_path(decks(:biology)) }
+    assert_equal "ready", decks(:biology).reload.status
+
+    decks(:biology).cards.destroy_all
+    assert_no_enqueued_jobs { post generate_deck_path(decks(:biology)) }
+
+    post "/sets/#{decks(:biology).id}/more"
+    assert_response :not_found
   end
 
   test "cannot generate for someone else's deck" do
@@ -131,7 +228,7 @@ class DecksControllerTest < ActionDispatch::IntegrationTest
   end
 
   def upload_pages(page_from, page_to)
-    path = Rails.root.join("tmp/chapters.pdf")
+    path = Rails.root.join("tmp/chapters-#{Process.pid}.pdf") # tests run in parallel, so each process needs its own file
     File.binwrite(path, SupportPdf.build((1..5).map { |n| [ "Chapter #{n} covers topic #{n} in enough detail to count as real study notes." ] * 3 }))
     post decks_path, params: { pdf: Rack::Test::UploadedFile.new(path, "application/pdf"), page_from:, page_to: }
   ensure
