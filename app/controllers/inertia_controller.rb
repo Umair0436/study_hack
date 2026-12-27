@@ -13,7 +13,7 @@ class InertiaController < ApplicationController
   private
 
   def deck_summaries
-    decks = Current.user.decks.recent.limit(50).to_a
+    decks = Current.user.decks.recent.limit(50).to_a.each(&:fail_if_stuck)
     card_counts = Card.unscoped.where(deck_id: decks.map(&:id)).group(:deck_id).count
 
     decks.map do |deck|

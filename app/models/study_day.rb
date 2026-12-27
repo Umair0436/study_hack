@@ -1,13 +1,15 @@
-# A day the student reviewed at least one card that counts (see Card#counts?). Consecutive days make a streak.
+# A day the student reviewed at least one card that counts (see Card#counts?) or finished a study plan step.
+# Consecutive days make a streak.
 class StudyDay < ApplicationRecord
   belongs_to :user
 
-  # Counts one more card studied today. Safe to call many times at once.
-  def self.record!(user, today: Date.current)
+  # Counts one more card studied today. With cards: 0 the day counts for the streak but not the daily goal.
+  # Safe to call many times at once.
+  def self.record!(user, cards: 1, today: Date.current)
     now = Time.current
-    upsert({ user_id: user.id, day: today, cards_count: 1, created_at: now, updated_at: now },
+    upsert({ user_id: user.id, day: today, cards_count: cards, created_at: now, updated_at: now },
            unique_by: %i[user_id day],
-           on_duplicate: Arel.sql("cards_count = study_days.cards_count + 1, updated_at = excluded.updated_at"))
+           on_duplicate: Arel.sql("cards_count = study_days.cards_count + excluded.cards_count, updated_at = excluded.updated_at"))
   end
 
   # Days in a row the student studied, ending today — or yesterday, so the streak

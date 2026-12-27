@@ -25,6 +25,15 @@ export function Button({ variant = "primary", size = "md", className = "", ...pr
   )
 }
 
+/** Goes to another page, but looks like the main button. */
+export function LinkButton({ href, className = "", children }: { href: string; className?: string; children: ReactNode }) {
+  return (
+    <Link href={href} className={`inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-black active:scale-[0.98] ${className}`}>
+      {children}
+    </Link>
+  )
+}
+
 export function Field({ label, error: rawError, className = "", ...input }: {
   label: string
   error?: string | string[]

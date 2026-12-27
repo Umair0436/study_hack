@@ -1,8 +1,10 @@
 # Students can fix the AI's cards: edit, delete, add their own, or ask the AI for a new version of one.
 # Study mode also rates cards here, which schedules when each one comes back (spaced repetition).
 class CardsController < InertiaController
-  rate_limit to: 120, within: 1.minute, only: %i[ review create update destroy import ], with: -> { head :too_many_requests }
-  rate_limit to: 10, within: 1.minute, only: :regenerate, name: "ai",
+  # Counted for each student: a whole class can share one internet address.
+  rate_limit to: 120, within: 1.minute, by: -> { Current.user.id }, only: %i[ review create update destroy import ],
+             with: -> { head :too_many_requests }
+  rate_limit to: 10, within: 1.minute, by: -> { Current.user.id }, only: :regenerate, name: "ai",
              with: -> { redirect_back_or_to root_path, notice: "Slow down a little and try again." }
 
   before_action :set_deck

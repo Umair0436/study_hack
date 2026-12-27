@@ -1,5 +1,8 @@
 class Deck < ApplicationRecord
-  STATUSES = %w[processing ready failed].freeze
+  include MadeByAi
+
+  # Longer than the AI's retries take, with room for other sets that are made first.
+  STUCK_AFTER = 10.minutes
 
   belongs_to :user
   # The uploaded study file. Named `pdf` from when only PDFs worked; it can be any accepted type.
@@ -8,7 +11,6 @@ class Deck < ApplicationRecord
   has_many :study_sessions, dependent: :delete_all
 
   validates :title, presence: true, length: { maximum: 120 }
-  validates :status, inclusion: { in: STATUSES }
   validate :pdf_is_acceptable, on: :create, unless: :pasted?
   validate :exam_date_is_sensible, if: :will_save_change_to_exam_on?
   validates :card_count, numericality: { only_integer: true, in: 1..FlashcardGenerator::MAX_CARDS,

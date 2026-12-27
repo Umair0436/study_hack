@@ -100,9 +100,9 @@ class FlashcardGeneratorTest < ActiveSupport::TestCase
     assert_operator generator.sent[:contents][0][:parts][0][:text].length, :<, FlashcardGenerator::MAX_INPUT_CHARS + 2_000
   end
 
-  test "explains a missing key" do
+  test "a missing key doesn't show setup steps to students" do
     error = assert_raises(FlashcardGenerator::Error) { FlashcardGenerator.new(NOTES, api_key: "").call }
-    assert_match "GEMINI_API_KEY", error.message
+    assert_equal FlashcardGenerator::UNAVAILABLE_MESSAGE, error.message
   end
 
   test "refuses notes that are too short" do
@@ -173,21 +173,27 @@ end
 class FlashcardGeneratorKeyErrorTest < ActiveSupport::TestCase
   FakeResponse = Struct.new(:code, :body)
 
-  def message_for(code, google_message)
-    body = { error: { message: google_message } }.to_json
-    FlashcardGenerator.new("x").send(:key_error_message, FakeResponse.new(code.to_s, body))
+  # What goes in the log. The student never sees it.
+  def logged_for(code, google_message)
+    log = StringIO.new
+    logger, Rails.logger = Rails.logger, ActiveSupport::Logger.new(log)
+    error = FlashcardGenerator.new("x").send(:key_error, FakeResponse.new(code.to_s, { error: { message: google_message } }.to_json))
+    assert_equal FlashcardGenerator::UNAVAILABLE_MESSAGE, error.message
+    log.string
+  ensure
+    Rails.logger = logger
   end
 
-  test "explains a suspended project" do
-    assert_match "suspended", message_for(403, "Permission denied: Consumer 'projects/1' has been suspended.")
+  test "logs a suspended project" do
+    assert_match "suspended", logged_for(403, "Permission denied: Consumer 'projects/1' has been suspended.")
   end
 
-  test "explains an invalid key" do
-    assert_match "isn't valid", message_for(400, "API key not valid. Please pass a valid API key.")
+  test "logs an invalid key" do
+    assert_match "isn't valid", logged_for(400, "API key not valid. Please pass a valid API key.")
   end
 
-  test "falls back to a general message" do
-    assert_match "rejected", message_for(403, "Something else")
+  test "logs any other rejection" do
+    assert_match "rejected", logged_for(403, "Something else")
   end
 end
 

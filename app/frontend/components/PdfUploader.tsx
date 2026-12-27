@@ -2,32 +2,13 @@ import { useRef, useState } from "react"
 import { useForm } from "@inertiajs/react"
 import { FileText, Plus, UploadCloud, X } from "lucide-react"
 import { Button } from "@/components/ui"
+import { ACCEPTED, extensionOf, sameFile, sizeOf, typeError } from "@/lib/files"
 
-const ACCEPTED = ["pdf", "docx", "pptx", "txt", "md"]
 // Only these have pages (or slides) you can pick from.
 const PAGED = ["pdf", "pptx"]
 // Match FlashcardGenerator::CARD_COUNT and MAX_CARDS on the server.
 const DEFAULT_CARDS = 10
 const MAX_CARDS = 50
-
-function extensionOf(name: string) {
-  return name.split(".").pop()?.toLowerCase() ?? ""
-}
-
-function sizeOf(file: File) {
-  return file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1024 / 1024).toFixed(1)} MB`
-}
-
-/** Why a file can't be used, or undefined if its type is fine. */
-function typeError(name: string) {
-  const ext = extensionOf(name)
-  if (ext === "doc" || ext === "ppt") return "Old Office files (.doc, .ppt) can't be read. Save it as .docx, .pptx or PDF first."
-  if (!ACCEPTED.includes(ext)) return "Upload a PDF, Word (.docx), PowerPoint (.pptx) or text file."
-}
-
-function sameFile(a: File, b: File) {
-  return a.name === b.name && a.size === b.size && a.lastModified === b.lastModified
-}
 
 /** The upload box. Takes one file or several; each file becomes its own study set. */
 export function PdfUploader({ setsLeft }: { setsLeft: number }) {

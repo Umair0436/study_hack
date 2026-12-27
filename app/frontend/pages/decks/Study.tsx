@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Head, Link, router } from "@inertiajs/react"
 import { CheckCircle2, RotateCcw, X } from "lucide-react"
 import { Button } from "@/components/ui"
 import { FlipCard, type FlashCard, type Rating } from "@/components/FlipCard"
+import { NotSaved } from "@/components/NotSaved"
 import { sendJSON } from "@/lib/api"
 
 type Props = {
@@ -15,6 +16,7 @@ type Props = {
 }
 
 type Goal = { done: number; goal: number }
+type Review = { cardId: number; rating: Rating }
 
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items]
@@ -42,6 +44,29 @@ function intervalLabel(days: number) {
   return "1 yr"
 }
 
+/** Saves each rating as it's given, and keeps the ones that didn't reach the app so they can be sent again. */
+function useReviews(deckId: number) {
+  const [saving, setSaving] = useState(0)
+  const [unsaved, setUnsaved] = useState<Review[]>([])
+
+  // One after another, so a card rated twice is saved in the right order.
+  const send = useCallback(async (reviews: Review[]) => {
+    setSaving((n) => n + reviews.length)
+    for (const review of reviews) {
+      const saved = await sendJSON("POST", `/sets/${deckId}/cards/${review.cardId}/review`, { rating: review.rating })
+      if (!saved) setUnsaved((all) => [...all, review])
+      setSaving((n) => n - 1)
+    }
+  }, [deckId])
+
+  const retry = () => {
+    setUnsaved([])
+    void send(unsaved)
+  }
+
+  return { send, retry, unsaved, allSaved: saving === 0 && unsaved.length === 0 }
+}
+
 /**
  * Study mode: one card at a time. Say whether you knew it; that decides when it comes back
  * (spaced repetition). Cards you didn't know go to the back of the line and come back
@@ -55,6 +80,8 @@ export default function Study({ deck, cards, mode, daily_goal }: Props) {
   // The page's props refresh when a round's score is saved, and then already include these cards.
   const [startDone] = useState(daily_goal.done_today)
   const [countedIds, setCountedIds] = useState<Set<number>>(new Set())
+  // Kept here, not in the round, so starting another round doesn't lose the ones that weren't saved.
+  const { send, retry, unsaved, allSaved } = useReviews(deck.id)
   const goal = { done: Math.max(daily_goal.done_today, startDone + countedIds.size), goal: daily_goal.goal }
 
   return (
@@ -68,7 +95,12 @@ export default function Study({ deck, cards, mode, daily_goal }: Props) {
         isFullDeck={roundCards.length === cards.length}
         goal={goal}
         repeats={roundCards.filter((c) => !c.counts || countedIds.has(c.id)).length}
-        onRated={(card) => { if (card.counts) setCountedIds((ids) => new Set(ids).add(card.id)) }}
+        allSaved={allSaved}
+        notSaved={unsaved.length > 0 && <NotSaved count={unsaved.length} what="card" onRetry={retry} />}
+        onRated={(card, rating) => {
+          void send([{ cardId: card.id, rating }])
+          if (card.counts) setCountedIds((ids) => new Set(ids).add(card.id))
+        }}
         onRestart={() => {
           setRoundCards(cards)
           setRound((r) => r + 1)
@@ -82,7 +114,7 @@ export default function Study({ deck, cards, mode, daily_goal }: Props) {
   )
 }
 
-function StudyRound({ deck, cards, mode, isFullDeck, goal, repeats: repeatsNow, onRated, onRestart, onStudyMissed }: {
+function StudyRound({ deck, cards, mode, isFullDeck, goal, repeats: repeatsNow, allSaved, notSaved, onRated, onRestart, onStudyMissed }: {
   deck: Props["deck"]
   cards: FlashCard[]
   mode: Props["mode"]
@@ -90,7 +122,11 @@ function StudyRound({ deck, cards, mode, isFullDeck, goal, repeats: repeatsNow, 
   goal: Goal
   /** How many of the cards don't count toward the goal, because they were reviewed before and aren't due. */
   repeats: number
-  onRated: (card: FlashCard) => void
+  /** Every rating so far has reached the app. */
+  allSaved: boolean
+  /** The message to show while some haven't. */
+  notSaved: ReactNode
+  onRated: (card: FlashCard, rating: Rating) => void
   onRestart: () => void
   onStudyMissed: (missed: FlashCard[]) => void
 }) {
@@ -114,8 +150,7 @@ function StudyRound({ deck, cards, mode, isFullDeck, goal, repeats: repeatsNow, 
     const knew = rating !== "again"
     if (!reported.current.has(card.id)) {
       reported.current.add(card.id)
-      void sendJSON("POST", `/sets/${deck.id}/cards/${card.id}/review`, { rating })
-      onRated(card)
+      onRated(card, rating)
     }
     setFlipped(false)
     if (knew) {
@@ -126,18 +161,19 @@ function StudyRound({ deck, cards, mode, isFullDeck, goal, repeats: repeatsNow, 
       // Put it at the back so it comes up again later in this round.
       setQueue((q) => [...q.slice(1), q[0]])
     }
-  }, [card, deck.id, onRated])
+  }, [card, onRated])
 
-  // Save the score once, when a round through the whole deck ends.
+  // Save the score once, when a round through the whole deck ends. Only after the ratings: if the log-in has
+  // run out, saving the score opens the log-in page, and ratings that weren't saved would be gone.
   const saved = useRef(false)
   useEffect(() => {
-    if (!finished || saved.current || !isFullDeck || mode !== "all") return
+    if (!finished || !allSaved || saved.current || !isFullDeck || mode !== "all") return
     saved.current = true
     router.post(`/sets/${deck.id}/study_sessions`, { total: cards.length, known_first_try: knownFirstTry }, {
       preserveState: true,
       preserveScroll: true,
     })
-  }, [finished, isFullDeck, mode, deck.id, cards.length, knownFirstTry])
+  }, [finished, allSaved, isFullDeck, mode, deck.id, cards.length, knownFirstTry])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -173,6 +209,8 @@ function StudyRound({ deck, cards, mode, isFullDeck, goal, repeats: repeatsNow, 
         </div>
         <span className="text-sm tabular-nums text-stone-500">{doneIds.size}/{cards.length}</span>
       </header>
+
+      {notSaved && <div className="mx-auto w-full max-w-xl px-5">{notSaved}</div>}
 
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 pb-16">
         {finished ? (
@@ -280,7 +318,7 @@ function Summary({ total, knownFirstTry, missed, deckId, mode, goal, repeats, on
             {missed.map((c) => (
               <li key={c.id} className="p-4">
                 <p className="text-sm font-semibold">{c.question}</p>
-                <p className="mt-1 text-sm text-stone-500">{c.answer}</p>
+                <p className="mt-1 text-sm whitespace-pre-line text-stone-500">{c.answer}</p>
               </li>
             ))}
           </ul>

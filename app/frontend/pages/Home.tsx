@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Head, Link, usePage } from "@inertiajs/react"
-import { ArrowRight, CheckCircle2, Flame, Loader2 } from "lucide-react"
+import { ArrowRight, CheckCircle2, Flame, ListChecks, Loader2 } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
 import { PdfUploader } from "@/components/PdfUploader"
 import { ImportCards } from "@/components/ImportCards"
@@ -28,7 +28,24 @@ type DailyReview = {
   items: { id: number; title: string; count: number; mode: "today" | "due" }[]
 }
 
-export default function Home({ sets_left, exams, review }: { sets_left: number; exams: UpcomingExam[]; review: DailyReview }) {
+/** The course study plan in short, or null when there isn't one. */
+type PlanSummary = {
+  title: string
+  status: "processing" | "ready" | "failed"
+  total: number
+  done: number
+  /** Steps still to do today, or null without an exam ahead. */
+  today_left: number | null
+  next_step: string | null
+  days_left: number | null
+} | null
+
+export default function Home({ sets_left, exams, plan, review }: {
+  sets_left: number
+  exams: UpcomingExam[]
+  plan: PlanSummary
+  review: DailyReview
+}) {
   const { current_user, decks } = usePage<SharedProps>().props
   const firstName = current_user?.name.split(" ")[0]
 
@@ -48,7 +65,9 @@ export default function Home({ sets_left, exams, review }: { sets_left: number; 
 
       <div className="mx-auto max-w-4xl">
 
-      {decks.length > 0 && <TodayPanel review={review} />}
+      {(decks.length > 0 || review.streak > 0) && <TodayPanel review={review} />}
+
+      <PlanCard plan={plan} />
 
       {exams.length > 0 && <UpcomingExams exams={exams} />}
 
@@ -106,6 +125,43 @@ export default function Home({ sets_left, exams, review }: { sets_left: number; 
       )}
       </div>
     </AppLayout>
+  )
+}
+
+/** Today's part of the course study plan, or an invitation to make one. */
+function PlanCard({ plan }: { plan: PlanSummary }) {
+  const steps = (n: number) => `${n} step${n === 1 ? "" : "s"}`
+
+  let title = "Studying for a whole course?"
+  let text = "Give us all your files and get a step-by-step plan."
+  if (plan?.status === "processing") {
+    title = "Making your study plan…"
+    text = "Putting your course in the best order to study."
+  } else if (plan?.status === "failed") {
+    title = "Your study plan needs a retry"
+    text = "Open it to try again."
+  } else if (plan && plan.done === plan.total) {
+    title = plan.title
+    text = `All ${steps(plan.total)} done. Nice work!`
+  } else if (plan) {
+    title = plan.title
+    text = plan.today_left === 0
+      ? "Today's steps are done. See you tomorrow!"
+      : `${plan.today_left == null ? "Next" : `${steps(plan.today_left)} today`}: ${plan.next_step}`
+  }
+
+  return (
+    <Link href="/plan" className="group mb-10 flex items-center gap-4 rounded-2xl bg-white p-5 ring-1 ring-stone-200/70 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-stone-200/70">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-marker text-stone-900">
+        {plan?.status === "processing" ? <Loader2 className="size-5 animate-spin" /> : <ListChecks className="size-5" />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-semibold text-stone-900">{title}</p>
+        <p className="line-clamp-2 text-sm text-stone-500">{text}</p>
+      </div>
+      {plan?.status === "ready" && <span className="shrink-0 text-sm font-semibold tabular-nums text-stone-500">{plan.done}/{plan.total}</span>}
+      <ArrowRight className="size-4 shrink-0 text-stone-400 transition group-hover:translate-x-0.5 group-hover:text-stone-900" />
+    </Link>
   )
 }
 

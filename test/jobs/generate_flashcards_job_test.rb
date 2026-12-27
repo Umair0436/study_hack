@@ -1,7 +1,7 @@
 require "test_helper"
 
 class GenerateFlashcardsJobTest < ActiveJob::TestCase
-  setup { @deck = decks(:biology) }
+  setup { @deck = decks(:biology).tap { |deck| deck.update!(status: "processing") } }
 
   # Replaces the AI with a fake that returns `result` (or raises it) for the block.
   def with_fake_ai(result)
@@ -14,7 +14,6 @@ class GenerateFlashcardsJobTest < ActiveJob::TestCase
   end
 
   test "saves the cards and marks the deck ready" do
-    @deck.update!(status: "processing")
     with_fake_ai([ { question: "Q1", answer: "A1" }, { question: "Q2", answer: "A2" } ]) do
       GenerateFlashcardsJob.perform_now(@deck)
     end
@@ -75,5 +74,21 @@ class GenerateFlashcardsJobTest < ActiveJob::TestCase
     assert_equal [ "Where does photosynthesis happen?" ], avoided
   ensure
     FlashcardGenerator.singleton_class.send(:remove_method, :new)
+  end
+
+  test "a job that ends late doesn't replace cards that are ready" do
+    late = Deck.find(@deck.id)
+    with_fake_ai([ { question: "Q1", answer: "A1" } ]) { GenerateFlashcardsJob.perform_now(@deck) }
+    with_fake_ai([ { question: "Late", answer: "A" } ]) { GenerateFlashcardsJob.perform_now(late) }
+    assert_equal %w[Q1], @deck.reload.cards.map(&:question)
+
+    with_fake_ai(FlashcardGenerator::Error.new("Busy.")) { GenerateFlashcardsJob.perform_now(late.tap { |deck| deck.status = "processing" }) }
+    assert_equal "ready", @deck.reload.status
+  end
+
+  test "does nothing when the set was deleted in the meantime" do
+    late = Deck.find(@deck.id)
+    @deck.destroy
+    assert_nothing_raised { with_fake_ai([ { question: "Q", answer: "A" } ]) { GenerateFlashcardsJob.perform_now(late) } }
   end
 end

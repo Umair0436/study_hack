@@ -35,13 +35,14 @@ class DailyReview
     @streak ||= StudyDay.streak_for(user, today: today)
   end
 
+  # Also true after finishing a study plan step, which isn't a card.
   def studied_today?
-    done_today.positive?
+    study_day.present?
   end
 
   # Cards reviewed today that count, across every set.
   def done_today
-    @done_today ||= user.study_days.find_by(day: today)&.cards_count || 0
+    study_day&.cards_count || 0
   end
 
   def goal
@@ -62,5 +63,13 @@ class DailyReview
       goal_reached: goal_reached?,
       items: items.map { |i| { id: i.deck.id, title: i.deck.title, count: i.count, mode: i.mode } }
     }
+  end
+
+  private
+
+  def study_day
+    return @study_day if defined?(@study_day)
+
+    @study_day = user.study_days.find_by(day: today)
   end
 end

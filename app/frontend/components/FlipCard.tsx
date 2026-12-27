@@ -26,12 +26,12 @@ export function FlipCard({ card, flipped, onFlip }: { card: FlashCard; flipped: 
       <div className="flip-card-inner">
         <div className="flip-card-face flex flex-col overflow-auto rounded-2xl bg-white p-6 ring-1 ring-stone-200">
           <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">Question</span>
-          <p className="my-auto text-lg font-semibold leading-snug text-stone-900">{card.question}</p>
+          <p className="my-auto text-lg font-semibold leading-snug whitespace-pre-line text-stone-900">{card.question}</p>
           <span className="text-xs text-stone-400">Tap to reveal</span>
         </div>
         <div className="flip-card-face flip-card-back flex flex-col overflow-auto rounded-2xl bg-marker p-6 text-stone-900">
           <span className="text-xs font-semibold uppercase tracking-wider text-stone-600">Answer</span>
-          <p className="my-auto text-base leading-relaxed">{card.answer}</p>
+          <p className="my-auto text-base leading-relaxed whitespace-pre-line">{card.answer}</p>
           <span className="text-xs text-stone-600">Tap to flip back</span>
         </div>
       </div>

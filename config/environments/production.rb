@@ -53,6 +53,8 @@ Rails.application.configure do
   # Replace the default in-process and non-durable queuing backend for Active Job.
   # Run jobs (flashcard generation) inside the web process, so no separate worker is needed.
   config.active_job.queue_adapter = :async
+  # Emails get background threads of their own, so a sign-up code never waits for lessons and plans to be made.
+  config.after_initialize { ActionMailer::MailDeliveryJob.queue_adapter = :async }
 
   # Ignore bad email addresses and do not raise email delivery errors.
   # Set this to true and configure the email server for immediate delivery to raise delivery errors.

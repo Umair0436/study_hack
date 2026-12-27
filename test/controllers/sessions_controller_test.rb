@@ -51,4 +51,18 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
     end
   end
+
+  test "logging in again goes back to the page a button was pressed on" do
+    deck = decks(:biology)
+    post deck_study_sessions_path(deck), params: { total: 1, known_first_try: 1 }, headers: { "Referer" => study_deck_url(deck) }
+    assert_redirected_to new_session_path
+    post session_path, params: { email_address: users(:one).email_address, password: "password" }
+    assert_redirected_to study_deck_url(deck)
+  end
+
+  test "logging in again never goes to another site" do
+    post generate_deck_path(decks(:biology)), headers: { "Referer" => "https://example.org/sets/1" }
+    post session_path, params: { email_address: users(:one).email_address, password: "password" }
+    assert_redirected_to root_url
+  end
 end

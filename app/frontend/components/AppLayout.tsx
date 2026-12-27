@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Link, usePage } from "@inertiajs/react"
-import { CheckCircle2, Layers, LayoutDashboard, Loader2, Menu, Settings, X } from "lucide-react"
+import { CheckCircle2, Layers, LayoutDashboard, ListChecks, Loader2, Menu, Settings, X } from "lucide-react"
 import { Logo, deckColour } from "@/components/ui"
 import { ProfileMenu } from "@/components/ProfileMenu"
 import { getTheme, setTheme } from "@/lib/theme"
@@ -45,6 +45,9 @@ export function AppLayout({ children, activeDeckId, wide = false }: { children: 
         <NavItem href="/sets" icon={<Layers className="size-4" />} active={path === "/sets"} onClick={() => setMenuOpen(false)}>
           Study sets
           {deck_count > 0 && <span className="ml-auto text-xs font-normal text-stone-400">{deck_count}</span>}
+        </NavItem>
+        <NavItem href="/plan" icon={<ListChecks className="size-4" />} active={path.startsWith("/plan")} onClick={() => setMenuOpen(false)}>
+          Study plan
         </NavItem>
       </div>
 

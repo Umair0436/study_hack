@@ -3,6 +3,7 @@ class HomeController < InertiaController
     render inertia: "Home", props: {
       sets_left: Current.user.sets_left,
       exams: upcoming_exams,
+      plan: Current.user.study_plan&.summary,
       review: DailyReview.new(Current.user).as_json
     }
   end

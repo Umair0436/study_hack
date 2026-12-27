@@ -36,7 +36,11 @@ module Authentication
     end
 
     def request_authentication
-      session[:return_to_after_authenticating] = request.url
+      # A page that saves something in the background can't show the log-in page. It has to know nothing was saved.
+      return head :unauthorized if request.format.json?
+
+      # After logging in, they go back to the page they were on. The address a button sends to isn't a page.
+      session[:return_to_after_authenticating] = request.get? || request.head? ? request.url : url_from(request.referer)
       redirect_to new_session_path
     end
 

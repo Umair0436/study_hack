@@ -57,6 +57,39 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference("User.count") { post verify_registration_path, params: { code: code } }
   end
 
+  test "a whole class can sign up from one internet address" do
+    with_rate_limits do
+      assert_difference("User.count", 12) do
+        12.times do |n|
+          reset!
+          code = sign_up_and_grab_code(SARA.merge(email_address: "student#{n}@example.com"))
+          post verify_registration_path, params: { code: code }
+        end
+      end
+    end
+  end
+
+  test "the same email can't sign up again and again" do
+    with_rate_limits do
+      5.times { post registration_path, params: SARA }
+      assert_redirected_to verify_registration_path
+      post registration_path, params: SARA.merge(email_address: "sara@example.com")
+      assert_redirected_to new_registration_path
+      assert_match "Too many sign-ups", flash[:alert]
+    end
+  end
+
+  test "asking for new codes and typing codes each have their own limit" do
+    with_rate_limits do
+      post registration_path, params: SARA
+      perform_enqueued_jobs { 3.times { post resend_registration_path } }
+      assert_match "We sent a new code", flash[:notice]
+      post resend_registration_path
+      assert_match "a few codes already", flash[:alert]
+      assert_difference("User.count") { post verify_registration_path, params: { code: last_code } }
+    end
+  end
+
   test "an expired code does not work" do
     code = sign_up_and_grab_code(SARA)
     travel 16.minutes do

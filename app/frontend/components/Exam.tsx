@@ -35,12 +35,12 @@ export function urgencyClass(days: number) {
   return "bg-marker-soft text-stone-700"
 }
 
-export function ReadinessBar({ percent, className = "" }: { percent: number; className?: string }) {
+export function ReadinessBar({ percent, className = "", label = "How ready you are" }: { percent: number; className?: string; label?: string }) {
   return (
     <div
       className={`h-2 overflow-hidden rounded-full bg-stone-100 ${className}`}
       role="progressbar"
-      aria-label="How ready you are"
+      aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent}

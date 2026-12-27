@@ -42,6 +42,15 @@ Rails.application.routes.draw do
     end
   end
 
+  # The step-by-step plan for a whole course. One per student.
+  resource :study_plan, path: "plan", only: %i[ show create update destroy ] do
+    post :generate
+    resources :steps, only: %i[ show update ], controller: "plan_steps" do
+      resource :lesson, only: :create, controller: "plan_lessons"
+      resource :quiz, only: %i[ show update ], controller: "plan_quizzes"
+    end
+  end
+
   # Redirect to localhost from 127.0.0.1 to use same IP address with Vite server
   constraints(host: "127.0.0.1") do
     get "(*path)", to: redirect { |params, req| "#{req.protocol}localhost:#{req.port}/#{params[:path]}" }

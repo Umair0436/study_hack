@@ -26,6 +26,8 @@ class FlashcardGenerator
   # Seconds to wait before each retry when the AI is busy. Three retries, about 20 seconds in all.
   RETRY_WAITS = [ 3, 6, 12 ].freeze
   BUSY_MESSAGE = "The AI is busy right now. Wait a minute and try again."
+  # For when something is wrong with the AI key or its settings. Students can't fix that, so what to do goes in the log.
+  UNAVAILABLE_MESSAGE = "The AI isn't available right now. Try again later."
   ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
 
   # The light model goes first: it answers in a few seconds, even for 50 cards.
@@ -47,7 +49,7 @@ class FlashcardGenerator
 
   # Returns an array of { question:, answer: } hashes.
   def call
-    raise Error, "The AI key isn't set up yet. Add GEMINI_API_KEY to the .env file and restart the app." if @api_key.blank?
+    check_key
     raise Error, "There isn't enough text in this PDF to make flashcards." if @text.strip.length < 100
 
     response = ask_ai
@@ -59,13 +61,23 @@ class FlashcardGenerator
 
   private
 
+  def check_key
+    raise unavailable("The AI key isn't set up yet. Add GEMINI_API_KEY to the .env file and restart the app.") if @api_key.blank?
+  end
+
+  # The error to show, after writing down what's really wrong.
+  def unavailable(problem)
+    Rails.logger.error("[#{self.class.name}] #{problem}")
+    Error.new(UNAVAILABLE_MESSAGE)
+  end
+
   # The main model gets the retries. If it's still busy after those, the fallback model gets one try.
-  def ask_ai
-    with_retries { post(request_body, @models.first) }
+  def ask_ai(body = request_body)
+    with_retries { post(body, @models.first) }
   rescue BusyError
     raise if @models.one?
 
-    post(request_body, @models.last)
+    post(body, @models.last)
   end
 
   def with_retries
@@ -82,6 +94,8 @@ class FlashcardGenerator
   end
 
   def wait(seconds) = sleep(seconds)
+
+  def read_timeout = READ_TIMEOUT
 
   def card_count = @card_count
 
@@ -149,14 +163,14 @@ class FlashcardGenerator
     request = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "x-goog-api-key" => @api_key)
     request.body = body.to_json
 
-    response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: READ_TIMEOUT) do |http|
+    response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout:) do |http|
       http.request(request)
     end
 
     case response.code.to_i
     when 200 then JSON.parse(response.body)
-    when 400, 401, 403 then raise Error, key_error_message(response)
-    when 404 then raise Error, "The AI model \"#{model}\" wasn't found. Check GEMINI_MODEL in the .env file."
+    when 400, 401, 403 then raise key_error(response)
+    when 404 then raise unavailable("The AI model \"#{model}\" wasn't found. Check GEMINI_MODEL in the .env file.")
     when 429 then raise BusyError, "The free AI limit was reached. Wait a minute and try again."
     when 500, 502, 503, 504 then raise BusyError, BUSY_MESSAGE
     else raise Error, "The AI service had a problem (#{response.code}). Try again."
@@ -167,20 +181,20 @@ class FlashcardGenerator
     raise Error, "Couldn't reach the AI service. Check your internet and try again."
   end
 
-  # Turns Google's error reply into a message that says what to actually do.
-  def key_error_message(response)
+  # Turns Google's error reply into a line in the log that says what to actually do.
+  def key_error(response)
     reason = (JSON.parse(response.body).dig("error", "message").to_s rescue "")
 
     if reason.match?(/suspended/i)
-      "Google has suspended the project this AI key belongs to. Create a key in a new project at aistudio.google.com/apikey and put it in .env."
+      unavailable("Google has suspended the project this AI key belongs to. Create a key in a new project at aistudio.google.com/apikey and put it in .env.")
     elsif reason.match?(/api key not valid|api_key_invalid/i)
-      "The AI key isn't valid. Copy it again from aistudio.google.com/apikey and put it in .env."
+      unavailable("The AI key isn't valid. Copy it again from aistudio.google.com/apikey and put it in .env.")
     elsif reason.match?(/expired/i)
-      "The AI key has expired. Create a new one at aistudio.google.com/apikey and put it in .env."
+      unavailable("The AI key has expired. Create a new one at aistudio.google.com/apikey and put it in .env.")
     elsif response.code.to_i == 400
-      "The AI couldn't handle this request. Try again."
+      Error.new("The AI couldn't handle this request. Try again.")
     else
-      "The AI key was rejected. Check GEMINI_API_KEY in the .env file."
+      unavailable("The AI key was rejected. Check GEMINI_API_KEY in the .env file.")
     end
   end
 

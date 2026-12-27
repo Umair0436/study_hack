@@ -8,14 +8,18 @@ const LONGEST_TITLE = 24
 
 /** Shown while the AI makes a set's cards: a hacker "breaking into" the student's own notes. */
 export function HackerLoading({ title, words }: { title: string; words: number }) {
-  const lines = [
+  return <HackerScreen text="Turning them into flashcards. This usually takes a few seconds." lines={[
     `breaking into "${title.length > LONGEST_TITLE ? `${title.slice(0, LONGEST_TITLE).trim()}…` : title}"`,
     `unlocking ${words.toLocaleString()} words`,
     "skipping the boring parts",
     "stealing the important bits",
     "guessing what's on your exam",
     "building your flashcards",
-  ]
+  ]} />
+}
+
+/** The same screen for other things the AI makes. `lines` are typed out one after another. */
+export function HackerScreen({ text, lines }: { text: string; lines: string[] }) {
   const letters = lines.join("").length
 
   // How many letters are typed so far, across all the lines.
@@ -40,7 +44,7 @@ export function HackerLoading({ title, words }: { title: string; words: number }
       <div role="status">
         <p className="text-lg font-semibold">Hacking your notes…</p>
         <p className="mt-1 text-sm text-stone-500">
-          {slow ? "Tough security on this one. Still working on it…" : "Turning them into flashcards. This usually takes a few seconds."}
+          {slow ? "Tough security on this one. Still working on it…" : text}
         </p>
       </div>
 

@@ -269,4 +269,23 @@ class DecksControllerTest < ActionDispatch::IntegrationTest
       assert_redirected_to root_path
     end
   end
+
+  test "a set that was cut off fails after a while and can be tried again" do
+    deck = decks(:biology)
+    deck.update_columns(status: "processing", updated_at: 9.minutes.ago)
+    get deck_path(deck)
+    assert_equal "processing", page_props["deck"]["status"]
+
+    deck.update_columns(updated_at: 11.minutes.ago)
+    get deck_path(deck)
+    assert_equal "failed", page_props["deck"]["status"]
+    assert_enqueued_with(job: GenerateFlashcardsJob, args: [ deck ]) { post generate_deck_path(deck) }
+    assert_equal "processing", deck.reload.status
+  end
+
+  test "the list of sets shows a set that was cut off as failed" do
+    decks(:biology).update_columns(status: "processing", updated_at: 11.minutes.ago)
+    get decks_path
+    assert_equal "failed", decks(:biology).reload.status
+  end
 end

@@ -2,11 +2,16 @@
 # The account is only created once the code matches.
 class RegistrationsController < InertiaController
   allow_unauthenticated_access only: %i[ new create verify confirm resend ]
-  rate_limit to: 5, within: 10.minutes, only: :create,
+  # A whole class can share one internet address (campus Wi-Fi, a mobile network), so what one person can do is
+  # counted by their email or sign-up. The limit by address only stops floods.
+  # Each needs its own name: limits without one add to the same counter.
+  rate_limit to: 60, within: 10.minutes, only: :create, name: "address",
              with: -> { redirect_to new_registration_path, alert: "Too many sign-ups. Try again in a few minutes." }
-  rate_limit to: 10, within: 10.minutes, only: :confirm,
+  rate_limit to: 5, within: 10.minutes, only: :create, name: "email", by: -> { params[:email_address].to_s.strip.downcase.presence || request.remote_ip },
+             with: -> { redirect_to new_registration_path, alert: "Too many sign-ups. Try again in a few minutes." }
+  rate_limit to: 10, within: 10.minutes, only: :confirm, name: "confirm", by: -> { session[:pending_signup_id] || request.remote_ip },
              with: -> { redirect_to verify_registration_path, alert: "Too many tries. Wait a few minutes and try again." }
-  rate_limit to: 3, within: 10.minutes, only: :resend,
+  rate_limit to: 3, within: 10.minutes, only: :resend, name: "resend", by: -> { session[:pending_signup_id] || request.remote_ip },
              with: -> { redirect_to verify_registration_path, alert: "We've sent a few codes already. Check your inbox (and spam) or try again in a few minutes." }
 
   before_action :redirect_if_signed_in, only: %i[ new verify ]

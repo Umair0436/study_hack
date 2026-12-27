@@ -37,6 +37,7 @@ class DailyReviewTest < ActiveSupport::TestCase
 
   test "recording the same day twice adds to the count" do
     2.times { StudyDay.record!(@user) }
+    StudyDay.record!(@user, cards: 0)
     assert_equal 2, @user.study_days.find_by(day: Date.current).cards_count
   end
 

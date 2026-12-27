@@ -33,7 +33,7 @@ class DecksController < InertiaController
 
   # Every study set, newest first, with how far along you are in each.
   def index
-    decks = Current.user.decks.recent.to_a
+    decks = Current.user.decks.recent.to_a.each(&:fail_if_stuck)
     ids = decks.map(&:id)
     card_counts = Card.unscoped.where(deck_id: ids).group(:deck_id).count
     known_counts = Card.unscoped.where(deck_id: ids, known: true).group(:deck_id).count
@@ -57,6 +57,7 @@ class DecksController < InertiaController
 
   def show
     deck = Current.user.decks.find(params[:id])
+    deck.fail_if_stuck
 
     render inertia: "decks/Show", props: {
       deck: {
@@ -124,7 +125,8 @@ class DecksController < InertiaController
   # never gets another batch, to save AI usage.
   def generate
     deck = Current.user.decks.find(params[:id])
-    deck.generate_cards_later if deck.status == "failed"
+    deck.fail_if_stuck
+    deck.generate_cards_later if deck.failed?
     redirect_to deck_path(deck)
   end
 

@@ -425,8 +425,8 @@ function CardList({ deckId, cards, today, canRewrite }: { deckId: number; cards:
                 <div className={`flex gap-3 ${rewriting ? "opacity-50" : ""}`}>
                   <span className="w-5 shrink-0 pt-0.5 text-right text-xs font-semibold tabular-nums text-stone-400">{i + 1}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold break-words">{card.question}</p>
-                    <p className="mt-1 text-sm text-stone-500 break-words">{card.answer}</p>
+                    <p className="text-sm font-semibold break-words whitespace-pre-line">{card.question}</p>
+                    <p className="mt-1 text-sm text-stone-500 break-words whitespace-pre-line">{card.answer}</p>
                     <span className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${due.className}`}>{due.text}</span>
                   </div>
                   <div className="flex shrink-0 items-start gap-0.5 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">

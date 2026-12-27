@@ -150,4 +150,12 @@ class CardsControllerTest < ActionDispatch::IntegrationTest
     assert_difference("@deck.cards.count", 1) { post import_deck_cards_path(@deck), params: { text: } }
     assert_equal "Added 1 card. Skipped 2 already in this set.", flash[:notice]
   end
+
+  test "a rating after the log-in ran out is reported as not saved" do
+    travel 2.hours + 1.minute do
+      post review_deck_card_path(@deck, @card), params: { rating: "good" }, as: :json
+      assert_response :unauthorized
+      assert_nil @card.reload.last_studied_at
+    end
+  end
 end

@@ -4,10 +4,11 @@ class Card < ApplicationRecord
   RATINGS = %w[again hard good easy].freeze
   MIN_EASE = 1.3
   MAX_INTERVAL_DAYS = 365
+  MAX_LENGTH = 2_000
 
   belongs_to :deck
 
-  validates :question, :answer, presence: true, length: { maximum: 2_000 }
+  validates :question, :answer, presence: true, length: { maximum: MAX_LENGTH }
 
   default_scope { order(:position) }
 

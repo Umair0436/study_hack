@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -91,6 +91,46 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_130000) do
     t.index ["email_address"], name: "index_pending_signups_on_email_address", unique: true
   end
 
+  create_table "plan_lessons", force: :cascade do |t|
+    t.bigint "plan_step_id", null: false
+    t.string "status", default: "processing", null: false
+    t.string "error_message"
+    t.jsonb "content", default: {}, null: false
+    t.date "started_on", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.jsonb "answers", default: [], null: false
+    t.index ["plan_step_id"], name: "index_plan_lessons_on_plan_step_id", unique: true
+  end
+
+  create_table "plan_materials", force: :cascade do |t|
+    t.bigint "study_plan_id", null: false
+    t.bigint "deck_id"
+    t.string "title", null: false
+    t.text "source_text"
+    t.string "error_message"
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["deck_id"], name: "index_plan_materials_on_deck_id"
+    t.index ["study_plan_id"], name: "index_plan_materials_on_study_plan_id"
+  end
+
+  create_table "plan_steps", force: :cascade do |t|
+    t.bigint "study_plan_id", null: false
+    t.bigint "plan_material_id"
+    t.string "title", null: false
+    t.text "details", default: "", null: false
+    t.integer "minutes", null: false
+    t.string "importance", default: "should", null: false
+    t.integer "position", default: 0, null: false
+    t.date "done_on"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["plan_material_id"], name: "index_plan_steps_on_plan_material_id"
+    t.index ["study_plan_id"], name: "index_plan_steps_on_study_plan_id"
+  end
+
   create_table "sessions", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "ip_address"
@@ -108,6 +148,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_130000) do
     t.datetime "updated_at", null: false
     t.index ["user_id", "day"], name: "index_study_days_on_user_id_and_day", unique: true
     t.index ["user_id"], name: "index_study_days_on_user_id"
+  end
+
+  create_table "study_plans", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "title", null: false
+    t.string "status", default: "processing", null: false
+    t.string "error_message"
+    t.date "exam_on"
+    t.integer "minutes_per_day", default: 60, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "deck_id"
+    t.index ["deck_id"], name: "index_study_plans_on_deck_id"
+    t.index ["user_id"], name: "index_study_plans_on_user_id", unique: true
   end
 
   create_table "study_sessions", force: :cascade do |t|
@@ -131,6 +185,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_130000) do
     t.integer "daily_goal", default: 20, null: false
     t.string "time_zone", default: "UTC", null: false
     t.integer "sets_made", default: 0, null: false
+    t.integer "plans_made", default: 0, null: false
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
   end
 
@@ -138,7 +193,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_130000) do
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "cards", "decks"
   add_foreign_key "decks", "users"
+  add_foreign_key "plan_lessons", "plan_steps", on_delete: :cascade
+  add_foreign_key "plan_materials", "decks", on_delete: :nullify
+  add_foreign_key "plan_materials", "study_plans", on_delete: :cascade
+  add_foreign_key "plan_steps", "plan_materials", on_delete: :nullify
+  add_foreign_key "plan_steps", "study_plans", on_delete: :cascade
   add_foreign_key "sessions", "users"
   add_foreign_key "study_days", "users", on_delete: :cascade
+  add_foreign_key "study_plans", "decks", on_delete: :nullify
+  add_foreign_key "study_plans", "users", on_delete: :cascade
   add_foreign_key "study_sessions", "decks", on_delete: :cascade
 end
