@@ -9,6 +9,8 @@ class Deck < ApplicationRecord
   has_one_attached :pdf
   has_many :cards, dependent: :delete_all
   has_many :study_sessions, dependent: :delete_all
+  # Made when its PDF is first opened in the study room.
+  has_one :reading, dependent: :delete
 
   validates :title, presence: true, length: { maximum: 120 }
   validate :pdf_is_acceptable, on: :create, unless: :pasted?
@@ -20,6 +22,11 @@ class Deck < ApplicationRecord
 
   def exam_plan
     ExamPlan.for(self)
+  end
+
+  # Whether the study room can show the file this set was made from.
+  def readable_pdf?
+    pdf.attached? && DocumentTextExtractor.extension(pdf.filename.to_s) == "pdf"
   end
 
   # Questions the student already has from this same file, in this set and any other. Newest first.

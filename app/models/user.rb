@@ -12,6 +12,8 @@ class User < ApplicationRecord
 
   has_secure_password
   has_many :sessions, dependent: :destroy
+  # Before the decks, since some readings are a deck's PDF.
+  has_many :readings, dependent: :destroy
   has_many :decks, dependent: :destroy
   has_many :study_days, dependent: :delete_all
   has_one :study_plan, dependent: :destroy

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_150000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -131,6 +131,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_150000) do
     t.index ["study_plan_id"], name: "index_plan_steps_on_study_plan_id"
   end
 
+  create_table "readings", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "deck_id"
+    t.string "title", null: false
+    t.integer "last_page", default: 1, null: false
+    t.integer "page_count"
+    t.datetime "opened_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["deck_id"], name: "index_readings_on_deck_id", unique: true
+    t.index ["user_id"], name: "index_readings_on_user_id"
+  end
+
   create_table "sessions", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "ip_address"
@@ -198,6 +211,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_150000) do
   add_foreign_key "plan_materials", "study_plans", on_delete: :cascade
   add_foreign_key "plan_steps", "plan_materials", on_delete: :nullify
   add_foreign_key "plan_steps", "study_plans", on_delete: :cascade
+  add_foreign_key "readings", "decks", on_delete: :cascade
+  add_foreign_key "readings", "users", on_delete: :cascade
   add_foreign_key "sessions", "users"
   add_foreign_key "study_days", "users", on_delete: :cascade
   add_foreign_key "study_plans", "decks", on_delete: :nullify

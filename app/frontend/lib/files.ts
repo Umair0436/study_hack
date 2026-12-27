@@ -8,6 +8,9 @@ export function sizeOf(file: File) {
   return file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1024 / 1024).toFixed(1)} MB`
 }
 
+/** "54 MB", for bigger files where the exact size doesn't matter. */
+export const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024 / 1024))} MB`
+
 /** Why a file can't be used, or undefined if its type is fine. */
 export function typeError(name: string) {
   const ext = extensionOf(name)

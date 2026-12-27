@@ -31,7 +31,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_empty cookies[:session_id]
   end
 
-  test "logged out 2 hours after logging in" do
+  test "logged out after 2 hours away" do
     post session_path, params: { email_address: @user.email_address, password: "password" }
     get root_path
     assert_response :success
@@ -39,7 +39,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     travel 2.hours + 1.minute do
       get root_path
       assert_redirected_to new_session_path
-      assert_equal "You were logged out after 2 hours. Please log in again.", flash[:alert]
+      assert_equal "You were logged out because you were away for 2 hours. Please log in again.", flash[:alert]
     end
   end
 
@@ -50,6 +50,26 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
       get root_path
       assert_response :success
     end
+  end
+
+  test "a student who keeps using the app stays logged in, until they're away for 2 hours" do
+    post session_path, params: { email_address: @user.email_address, password: "password" }
+    start = Time.current
+
+    [ 90, 180, 270 ].each do |minutes|
+      travel_to(start + minutes.minutes) { get root_path }
+      assert_response :success
+    end
+    travel_to(start + 270.minutes + 121.minutes) { get root_path }
+    assert_redirected_to new_session_path
+  end
+
+  test "using the app is written down once a minute at most" do
+    post session_path, params: { email_address: @user.email_address, password: "password" }
+    session = @user.sessions.order(:id).last
+
+    assert_no_changes(-> { session.reload.updated_at }) { 2.times { get root_path } }
+    travel(2.minutes) { assert_changes(-> { session.reload.updated_at }) { get root_path } }
   end
 
   test "logging in again goes back to the page a button was pressed on" do

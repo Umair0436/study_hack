@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { Head, Link, router, useForm } from "@inertiajs/react"
-import { AlertCircle, ArrowRight, CalendarDays, CheckCircle2, ClipboardPaste, GraduationCap, ChevronLeft, ChevronRight, FileText, Layers, Loader2, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react"
+import { AlertCircle, ArrowRight, BookOpen, CalendarDays, CheckCircle2, ClipboardPaste, GraduationCap, ChevronLeft, ChevronRight, FileText, Layers, Loader2, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
 import { Button, deckColour } from "@/components/ui"
 import { FlipCard, type FlashCard } from "@/components/FlipCard"
@@ -20,6 +20,8 @@ type Deck = {
   page_unit: "page" | "slide"
   /** Made from pasted cards, so there are no notes for the AI to use. */
   pasted: boolean
+  /** The file it was made from can be opened in the study room. */
+  readable_pdf: boolean
   word_count: number
   text_preview: string
   created_at: string
@@ -81,6 +83,11 @@ export default function DeckShow({ deck, cards, due_count, new_count, last_sessi
             {cards.length > 0 && <Chip icon={<Layers className="size-3.5" />}>{cards.length} cards</Chip>}
           </div>
         </div>
+        {deck.readable_pdf && (
+          <Link href={`/sets/${deck.id}/read`} className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-stone-700 ring-1 ring-stone-200 transition hover:bg-stone-50 hover:ring-stone-300">
+            <BookOpen className="size-4" /> <span className="max-sm:sr-only">Read PDF</span>
+          </Link>
+        )}
         <Button variant="danger" onClick={remove} aria-label="Delete study set" title="Delete study set" className="px-2.5">
           <Trash2 className="size-4" />
         </Button>

@@ -35,6 +35,10 @@
 /app/assets/builds/*
 !/app/assets/builds/.keep
 /public/assets
+/public/vite*
+
+# Bug reports and their tests are only for this computer.
+/qa-bug-hunt/
 
 # Ignore CI service files.
 /.github

@@ -27,11 +27,16 @@ module Authentication
 
     def find_session_by_cookie
       session_record = Session.find_by(id: cookies.signed[:session_id]) if cookies.signed[:session_id]
-      return session_record unless session_record&.expired?
+      return if session_record.nil?
+
+      unless session_record.expired?
+        session_record.used
+        return session_record
+      end
 
       session_record.destroy
       cookies.delete(:session_id)
-      flash[:alert] = "You were logged out after 2 hours. Please log in again."
+      flash[:alert] = "You were logged out because you were away for 2 hours. Please log in again."
       nil
     end
 

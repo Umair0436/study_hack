@@ -70,6 +70,7 @@ class DecksController < InertiaController
         page_to: deck.page_to,
         page_unit: deck.pdf.attached? && DocumentTextExtractor.extension(deck.pdf.filename.to_s) == "pptx" ? "slide" : "page",
         pasted: deck.pasted,
+        readable_pdf: deck.readable_pdf?,
         word_count: deck.source_text.to_s.split.size,
         text_preview: deck.source_text.to_s.first(1200),
         created_at: deck.created_at

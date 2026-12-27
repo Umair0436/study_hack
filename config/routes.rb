@@ -42,6 +42,12 @@ Rails.application.routes.draw do
     end
   end
 
+  # The study room: read a PDF with a focus timer and sounds beside it.
+  resources :readings, path: "room", only: %i[ index show create update destroy ] do
+    get :file, on: :member
+  end
+  get "sets/:deck_id/read", to: "readings#open_set", as: :read_deck
+
   # The step-by-step plan for a whole course. One per student.
   resource :study_plan, path: "plan", only: %i[ show create update destroy ] do
     post :generate
