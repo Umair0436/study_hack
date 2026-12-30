@@ -8,7 +8,7 @@ const TIP = { short: "Look away from the screen and stretch.", long: "Get up, dr
 
 // How each background is darkened, so the light text can be read on it. In its own colour, or it turns grey.
 const DIM: Record<SceneId, string> = {
-  plain: "bg-room/90", night: "bg-room/20", sunset: "bg-[#2a1230]/50", forest: "bg-[#0c2a20]/70", rain: "bg-room/30", picture: "bg-room/60",
+  plain: "bg-[#111613]/90", night: "bg-room/20", sunset: "bg-[#2a1230]/50", forest: "bg-[#0c2a20]/70", rain: "bg-room/30", picture: "bg-room/60",
 }
 
 /** Covers the study room during a break, so there's only the background and the time left. Stays until they start the next focus session. */

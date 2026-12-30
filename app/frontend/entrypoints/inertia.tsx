@@ -1,7 +1,9 @@
 import { createInertiaApp } from '@inertiajs/react'
+import { watchBackButton } from '@/lib/leaving'
 import { watchSystemTheme } from '@/lib/theme'
 import { rememberTimeZone } from '@/lib/timeZone'
 
+watchBackButton()
 watchSystemTheme()
 rememberTimeZone()
 

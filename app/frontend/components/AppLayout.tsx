@@ -49,7 +49,7 @@ export function AppLayout({ children, activeDeckId, wide = false }: { children: 
         <NavItem href="/plan" icon={<ListChecks className="size-4" />} active={path.startsWith("/plan")} onClick={() => setMenuOpen(false)}>
           Study plan
         </NavItem>
-        <NavItem href="/room" icon={<BookOpen className="size-4" />} active={false} onClick={() => setMenuOpen(false)}>
+        <NavItem href="/room" icon={<BookOpen className="size-4" />} active={path.startsWith("/room")} onClick={() => setMenuOpen(false)}>
           Study room
         </NavItem>
       </div>

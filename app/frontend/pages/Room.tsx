@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { Head, Link, router, usePage } from "@inertiajs/react"
-import { AlertCircle, ArrowLeft, Coffee, Files } from "lucide-react"
+import { AlertCircle, ArrowLeft, Coffee } from "lucide-react"
+import { AppLayout } from "@/components/AppLayout"
 import { BreakScreen } from "@/components/BreakScreen"
 import { PdfReader } from "@/components/PdfReader"
 import { GLASS, PHASE_LABEL, SceneMenu, SoundMenu, TimerPill } from "@/components/RoomControls"
@@ -8,13 +9,17 @@ import { RoomFiles, type RoomFile } from "@/components/RoomFiles"
 import { Scene } from "@/components/Scene"
 import { sendJSON } from "@/lib/api"
 import { clock, useFocusTimer } from "@/lib/focusTimer"
+import { askBeforeLeaving } from "@/lib/leaving"
 import { savedScene, savePicture, saveScene, type SceneId } from "@/lib/scenes"
-import { chime, wakeSound, wakeSoundOnTouch } from "@/lib/sounds"
+import { chime, useRoomSound, wakeSound, wakeSoundOnTouch } from "@/lib/sounds"
 import type { SharedProps } from "@/types"
 
 type Reading = { id: number; title: string; last_page: number; bytes: number }
 
-/** The study room: a PDF to read, with a focus timer, sounds and a background to study in. */
+/**
+ * The study room. Choosing a PDF is a normal page of the app. Reading it fills the screen, with a background to study in.
+ * Both are this one page, so the focus timer, the sound and a PDF being sent carry on from one to the other.
+ */
 export default function Room({ reading, files, uploads_left, bytes_used, bytes_limit }: {
   reading: Reading | null
   files: RoomFile[]
@@ -29,17 +34,18 @@ export default function Room({ reading, files, uploads_left, bytes_used, bytes_l
   const seen = useRef<Seen>(null)
   const { added, add } = useAddedPdf(reading, seen)
   const { onPage, notSaved } = useSavedPage(reading, added !== undefined, seen)
-  const open = reading !== null || added !== undefined
   const title = reading?.title ?? added?.file.name.replace(/\.pdf$/i, "")
   // Straight from their computer if they've just added it, so nothing has to be downloaded.
   const { id, bytes } = reading ?? {}
   const kept = useMemo(() => id && bytes ? { url: `/room/${id}/file`, bytes } : undefined, [id, bytes])
   const source = added?.file ?? kept
+  const open = source !== undefined
 
+  const sound = useRoomSound()
   const focus = useFocusTimer(chime)
   useEffect(() => focus.running ? wakeSoundOnTouch() : undefined, [focus.running])
   const resting = focus.phase !== "focus"
-  const { fullScreen, setFullScreen, breakScreen, setBreakScreen } = useFullScreen(resting && focus.running)
+  const { fullScreen, setFullScreen, breakScreen, setBreakScreen } = useFullScreen(open && resting && focus.running)
   // The list of PDFs is never full screen.
   const onlyPdf = fullScreen && open
   // While the break runs, and once it's over until they start to focus again.
@@ -71,40 +77,60 @@ export default function Room({ reading, files, uploads_left, bytes_used, bytes_l
   }
 
   return (
-    <div className="study-room fixed inset-0 flex flex-col overflow-hidden bg-room">
+    <>
       <Head title={news ?? title ?? "Study room"} />
-      {(!onlyPdf || onBreak) && <Scene scene={scene} picture={picture} />}
 
-      {/* Hidden, not removed, so going full screen doesn't stop the sound. */}
-      <header className={`relative z-20 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 p-3 ${onlyPdf ? "hidden" : "grid"} ${away}`}>
-        <div className={`flex min-w-0 items-center gap-1 justify-self-start p-1 ${GLASS}`}>
-          <Link href="/" aria-label="Back to dashboard" title="Back to dashboard" className={linkClass}><ArrowLeft className="size-4" /></Link>
-          <p className="truncate px-1 text-sm font-semibold max-md:hidden">{title ?? "Study room"}</p>
-          {open && <Link href="/room" preserveState aria-label="Other PDFs" title="Other PDFs" className={linkClass}><Files className="size-4" /></Link>}
+      {!open && (
+        // Stays under a break, so it's just as they left it afterwards.
+        <div inert={onBreak}>
+          <AppLayout>
+            <RoomFiles files={files} uploadsLeft={uploads_left} bytesUsed={bytes_used} bytesLimit={bytes_limit} onAdd={add}>
+              <TimerPill timer={timer} />
+              <div className={`p-1 sm:relative ${GLASS}`}><SoundMenu sound={sound} /></div>
+            </RoomFiles>
+          </AppLayout>
         </div>
-        <TimerPill timer={timer} />
-        <div className={`flex items-center gap-1 justify-self-end p-1 sm:relative ${GLASS}`}>
-          <SoundMenu />
-          <SceneMenu scene={scene} picture={picture} problem={pictureProblem} onPick={pick} onPicture={(file) => void addPicture(file)} />
-        </div>
-      </header>
-
-      {notSaved && (
-        <p role="alert" className={`relative z-10 mx-3 mb-3 flex shrink-0 items-center gap-2 self-center px-4 py-2 text-sm ${GLASS} ${away}`}>
-          <AlertCircle className="size-4 shrink-0 text-red-300" /> Your page isn't being saved. Check your connection, or log in again in another tab.
-        </p>
       )}
 
-      <main className={`relative min-h-0 flex-1 ${away}`}>
-        {source
-          ? <PdfReader key={added?.key ?? id} source={source} startPage={reading?.last_page ?? 1} onPage={onPage}
-              fullScreen={fullScreen} onFullScreen={setFullScreen} extra={onlyPdf && (timer.running || resting) ? <BarTimer time={time} onBreak={timer.running ? undefined : timer.start} /> : undefined} />
-          : <RoomFiles files={files} uploadsLeft={uploads_left} bytesUsed={bytes_used} bytesLimit={bytes_limit} onAdd={add} />}
-        {added && added.state !== "kept" && <Sending added={added} onRetry={() => add(added.file)} />}
-      </main>
+      {(open || onBreak) && (
+        <div className="study-room fixed inset-0 z-50 flex flex-col overflow-hidden bg-room transition-opacity duration-500 motion-reduce:transition-none starting:opacity-0">
+          {(!onlyPdf || onBreak) && <Scene scene={scene} picture={picture} />}
 
-      {onBreak && <BreakScreen timer={timer} scene={scene} reading={open} onFocus={timer.start} onLeave={() => setBreakScreen(false)} />}
-    </div>
+          {source && (
+            <>
+              <header className={`relative z-20 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 p-3 ${onlyPdf ? "hidden" : "grid"} ${away}`}>
+                <div className={`flex min-w-0 items-center gap-1 justify-self-start p-1 ${GLASS}`}>
+                  <Link href="/room" preserveState aria-label="Back to your PDFs" title="Back to your PDFs"
+                    className="grid size-9 shrink-0 place-items-center rounded-xl text-snow/70 transition hover:bg-snow/10 hover:text-snow">
+                    <ArrowLeft className="size-4" />
+                  </Link>
+                  <p className="truncate pr-3 pl-1 text-sm font-semibold max-md:hidden">{title}</p>
+                </div>
+                <TimerPill timer={timer} />
+                <div className={`flex items-center gap-1 justify-self-end p-1 sm:relative ${GLASS}`}>
+                  <SoundMenu sound={sound} />
+                  <SceneMenu scene={scene} picture={picture} problem={pictureProblem} onPick={pick} onPicture={(file) => void addPicture(file)} />
+                </div>
+              </header>
+
+              {notSaved && (
+                <p role="alert" className={`relative z-10 mx-3 mb-3 flex shrink-0 items-center gap-2 self-center px-4 py-2 text-sm ${GLASS} ${away}`}>
+                  <AlertCircle className="size-4 shrink-0 text-red-300" /> Your page isn't being saved. Check your connection, or log in again in another tab.
+                </p>
+              )}
+
+              <main className={`relative min-h-0 flex-1 ${away}`}>
+                <PdfReader key={added?.key ?? id} source={source} startPage={reading?.last_page ?? 1} onPage={onPage}
+                  fullScreen={fullScreen} onFullScreen={setFullScreen} extra={onlyPdf && (timer.running || resting) ? <BarTimer time={time} onBreak={timer.running ? undefined : timer.start} /> : undefined} />
+                {added && added.state !== "kept" && <Sending added={added} onRetry={() => add(added.file)} />}
+              </main>
+            </>
+          )}
+
+          {onBreak && <BreakScreen timer={timer} scene={scene} reading={open} onFocus={timer.start} onLeave={() => setBreakScreen(false)} />}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -138,8 +164,6 @@ function Sending({ added: { state, percent }, onRetry }: { added: Added; onRetry
     </div>
   )
 }
-
-const linkClass = "grid size-9 shrink-0 place-items-center rounded-xl text-snow/70 transition hover:bg-snow/10 hover:text-snow"
 
 /**
  * Only the PDF on the screen, or only the break. Both use the browser's own full screen too, where there is one
@@ -234,10 +258,10 @@ function useAddedPdf(reading: Reading | null, seen: RefObject<Seen>) {
   // Going somewhere else stops the upload, so ask first.
   useEffect(() => {
     if (!waiting) return
-    return router.on("before", ({ detail: { visit } }) => {
-      if (visit.method === "post") return
+    return askBeforeLeaving(() => {
       if (!confirm("Your PDF isn't saved yet. If you leave now, you'll have to add it again. Leave anyway?")) return false
       setAdded(undefined)
+      return true
     })
   }, [waiting])
   useEffect(() => {
@@ -283,11 +307,15 @@ function useSavedPage(reading: Reading | null, justAdded: boolean, seen: RefObje
     // What they read while it was being sent. One they'd added before keeps its page if they haven't moved.
     if (reading && justAdded && seen.current && (seen.current.page > 1 || reading.last_page === 1)) onPage(seen.current.page, seen.current.pages)
 
-    // Leaving, or opening another PDF, saves the page straight away.
     return () => {
-      if (!waiting.current) return
-      clearTimeout(waiting.current.timer)
-      waiting.current.send()
+      // Leaving, or opening another PDF, saves the page straight away.
+      if (waiting.current) {
+        clearTimeout(waiting.current.timer)
+        waiting.current.send()
+      }
+      // Forgotten once they leave this PDF, or it would be saved as the page of the next one. Without an id it's
+      // the PDF being sent, which is about to get one.
+      if (readingId) seen.current = null
     }
     // Only when another PDF opens, not each time its page is saved.
   }, [readingId])

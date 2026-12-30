@@ -196,6 +196,17 @@ input:-webkit-autofill:focus {
 
 /* The study room has its own background. Moving shapes nobody can see would only make scrolling less smooth. */
 body:has(.study-room) .drift-bg { display: none; }
+body:has(.study-room) { overflow: hidden; }
+/* Shadows stay dark in the room. In dark mode "black" is the brightest ink, which made them glow. */
+.study-room { --color-black: #000; }
+
+/* On the list of PDFs the timer and sounds sit on a normal page, so they use the app's own card and button colours. */
+.room-on-page {
+  --color-room: var(--color-white);
+  --color-snow: var(--color-stone-900);
+  --color-glow: var(--color-brand-600);
+  --color-black: #000;
+}
 
 /* PDF pages lie on the background like sheets of paper. Extra room at the end keeps the last lines above the page bar. */
 .pdf-pages { scrollbar-width: thin; scrollbar-color: rgb(245 243 236 / 0.4) transparent; }

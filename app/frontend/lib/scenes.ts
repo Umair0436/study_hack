@@ -17,7 +17,7 @@ export function savedScene(userId: number): { scene: SceneId; picture: string | 
   const picture = localStorage.getItem(pictureKey(userId))
   const saved = localStorage.getItem(sceneKey(userId))
   if (saved === "picture" && picture) return { scene: "picture", picture }
-  return { scene: SCENES.find((s) => s.id === saved)?.id ?? "night", picture }
+  return { scene: SCENES.find((s) => s.id === saved)?.id ?? "plain", picture }
 }
 
 export function saveScene(userId: number, scene: SceneId) {

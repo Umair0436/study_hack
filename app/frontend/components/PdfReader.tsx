@@ -13,6 +13,8 @@ const MAX_WIDTH_FULL_SCREEN = 1300
 const PAGES_AHEAD = 4
 // In files bigger than this, which can have thousands of pages, a page is only prepared once it's near the screen.
 const LONG = 10 * 1024 * 1024
+// How long to wait for a part of the PDF before saying that something may be wrong. It keeps trying after that.
+const SLOW_AFTER = 10_000
 
 /** Makes the viewer draw the next few pages once the ones on screen are done. */
 function drawAhead(viewer: PDFViewer) {
@@ -58,6 +60,7 @@ export const PdfReader = memo(function PdfReader({ source, startPage, onPage, fu
   const [pages, setPages] = useState(0)
   const [percent, setPercent] = useState(100)
   const [problem, setProblem] = useState<string>()
+  const [slow, setSlow] = useState(false)
   // Whether the page follows the width of the reader. Zooming turns that off.
   const fitted = useRef(true)
   const full = useRef(fullScreen)
@@ -74,14 +77,28 @@ export const PdfReader = memo(function PdfReader({ source, startPage, onPage, fu
       setProblem(pdfProblem(error))
     }
 
+    const late = new Set<Promise<unknown>>()
+    /** Lets the student know while this takes too long. */
+    const watch = <T,>(loading: Promise<T>) => {
+      const timer = setTimeout(() => {
+        if (signal.aborted) return
+        late.add(loading)
+        setSlow(true)
+      }, SLOW_AFTER)
+      return loading.finally(() => {
+        clearTimeout(timer)
+        if (late.delete(loading) && !signal.aborted) setSlow(late.size > 0)
+      })
+    }
+
     const open = async () => {
       const parts = pdfParts(source, signal)
-      const [{ pdfjs, viewer: web, ExtraFiles }] = await Promise.all([loadPdfEngine(), parts.ready])
+      const [{ pdfjs, viewer: web, ExtraFiles }] = await watch(Promise.all([loadPdfEngine(), parts.ready]))
       if (signal.aborted) return
 
       const range = new pdfjs.PDFDataRangeTransport(parts.bytes, null)
       range.requestDataRange = (from, to) => {
-        parts.read(from, to).then((part) => { if (!signal.aborted) range.onDataRange(from, part) }).catch(failed)
+        watch(parts.read(from, to)).then((part) => { if (!signal.aborted) range.onDataRange(from, part) }).catch(failed)
       }
       const loading = pdfjs.getDocument({
         range,
@@ -194,16 +211,17 @@ export const PdfReader = memo(function PdfReader({ source, startPage, onPage, fu
         <div className="pdfViewer" />
       </div>
 
-      {!pages && !problem && (
-        <p role="status" className={`absolute top-1/3 left-1/2 flex -translate-x-1/2 items-center gap-3 px-5 py-3 text-sm font-medium whitespace-nowrap ${GLASS}`}>
-          <Loader2 className="size-4 animate-spin" /> Opening your PDF…
+      {!problem && (slow || !pages) && (
+        <p role="status" className={`absolute left-1/2 z-10 flex w-max max-w-[92%] -translate-x-1/2 items-center gap-3 px-5 py-3 text-sm font-medium ${pages ? "bottom-18" : "top-1/3"} ${GLASS}`}>
+          <Loader2 className="size-4 shrink-0 animate-spin" />
+          {slow ? "This is taking longer than usual. Check your connection. We're still trying." : "Opening your PDF…"}
         </p>
       )}
       {problem && (
         <div role="alert" className={`absolute top-1/4 left-1/2 w-80 max-w-[90%] -translate-x-1/2 p-6 text-center ${GLASS}`}>
           <AlertCircle className="mx-auto size-6 text-red-300" />
           <p className="mt-3 text-sm">{problem}</p>
-          <button type="button" onClick={() => { setProblem(undefined); setPages(0); setOpening({ page }) }}
+          <button type="button" onClick={() => { setProblem(undefined); setSlow(false); setPages(0); setOpening({ page }) }}
             className="mt-4 rounded-xl bg-snow px-4 py-2 text-sm font-semibold text-room transition hover:bg-glow">
             Try again
           </button>

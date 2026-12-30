@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react"
+
 // Background sounds for studying. They're made here from random noise, so there's nothing to download and
 // nobody's recording to pay for.
 export type SoundId = "rain" | "waves" | "fire" | "deep"
@@ -121,7 +123,7 @@ export function makeSound(id: SoundId, rate: number): Float32Array<ArrayBuffer> 
 }
 
 let context: AudioContext | undefined
-let playing: { source: AudioBufferSourceNode; volume: GainNode } | undefined
+let playing: { id: SoundId; source: AudioBufferSourceNode; volume: GainNode } | undefined
 const made = new Map<SoundId, AudioBuffer>()
 
 /** Browsers only allow sound after a click, so call this from one before anything has to be heard. */
@@ -160,7 +162,7 @@ export function playSound(id: SoundId, volume: number) {
   gain.gain.linearRampToValueAtTime(loudnessAt(volume), audio.currentTime + 0.6)
   source.connect(gain).connect(audio.destination)
   source.start()
-  playing = { source, volume: gain }
+  playing = { id, source, volume: gain }
 }
 
 export function stopSound() {
@@ -180,6 +182,45 @@ export function setSoundVolume(volume: number) {
 
 // Ears hear small changes better when it's quiet, so the slider (0 to 100) isn't a straight line.
 const loudnessAt = (volume: number) => (volume / 100) ** 2
+
+const VOLUME_KEY = "room-volume"
+let leaving: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * The background sound in the study room. It plays on between the list of PDFs and the reader, and stops when the
+ * student goes anywhere else, since there's no button for it there.
+ */
+export function useRoomSound() {
+  const [on, setOn] = useState(() => playing?.id)
+  const [volume, setVolume] = useState(() => {
+    const saved = Number(localStorage.getItem(VOLUME_KEY) ?? 50)
+    return saved >= 0 && saved <= 100 ? saved : 50
+  })
+
+  useEffect(() => {
+    // The browser's Back button takes the room away and puts it straight back, so only stop if it stays away.
+    clearTimeout(leaving)
+    return () => { leaving = setTimeout(stopSound) }
+  }, [])
+
+  const toggle = (id: SoundId) => {
+    if (on === id) stopSound()
+    else playSound(id, volume)
+    setOn(on === id ? undefined : id)
+  }
+
+  const changeVolume = (to: number) => {
+    setVolume(to)
+    setSoundVolume(to)
+    try {
+      localStorage.setItem(VOLUME_KEY, String(to))
+    } catch { /* It just won't be remembered. */ }
+  }
+
+  return { on, volume, toggle, changeVolume }
+}
+
+export type RoomSound = ReturnType<typeof useRoomSound>
 
 /** Two soft bells, for when a session or a break is over. */
 export function chime() {
