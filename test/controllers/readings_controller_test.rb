@@ -148,7 +148,7 @@ class ReadingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "bytes", response.headers["Accept-Ranges"]
     assert_equal whole.bytesize.to_s, response.headers["Content-Length"]
     assert_equal whole, response.body.b
-    assert_match "private", response.headers["Cache-Control"]
+    assert_match "no-store", response.headers["Cache-Control"], "it can't be opened from the browser's copy after logging out"
 
     get file_reading_path(reading), headers: { "Range" => "bytes=10-29" }
     assert_response :partial_content

@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react"
 import type { PDFViewer } from "pdfjs-dist/legacy/web/pdf_viewer.mjs"
 import { AlertCircle, Loader2, Maximize, Minimize, Minus, Plus } from "lucide-react"
 import { GLASS, IconButton } from "@/components/RoomControls"
-import { loadPdfEngine, pdfProblem } from "@/lib/pdf"
+import { loadPdfEngine, PART, pdfParts, pdfProblem, type PdfSource } from "@/lib/pdf"
 
 // A page is made as wide as the reader, up to this many pixels. The background shows beside it.
 const MAX_WIDTH = 980
@@ -11,13 +11,8 @@ const MAX_WIDTH_FULL_SCREEN = 1300
 // How many pages are drawn before the student gets to them. PDF.js itself only does one.
 // It keeps 10 drawn pages, so this has to stay well under that.
 const PAGES_AHEAD = 4
-// Files bigger than this only load the parts that are being read. Smaller ones also load the rest
-// in the background, so the next pages are there already.
-const BIG = 150 * 1024 * 1024
 // In files bigger than this, which can have thousands of pages, a page is only prepared once it's near the screen.
 const LONG = 10 * 1024 * 1024
-// How much is asked for at a time. PDF.js's own 64 KB means a lot of waiting for the server.
-const PART = 512 * 1024
 
 /** Makes the viewer draw the next few pages once the ones on screen are done. */
 function drawAhead(viewer: PDFViewer) {
@@ -44,9 +39,9 @@ function fit(viewer: PDFViewer, fullScreen: boolean) {
 }
 
 /** A PDF you scroll through. Only the pages near the screen are drawn, so long ones stay quick. */
-export const PdfReader = memo(function PdfReader({ url, bytes, startPage, onPage, fullScreen, onFullScreen, extra }: {
-  url: string
-  bytes: number
+export const PdfReader = memo(function PdfReader({ source, startPage, onPage, fullScreen, onFullScreen, extra }: {
+  /** Keep it the same between renders. */
+  source: PdfSource
   startPage: number
   /** Called with the page on screen and how many there are. Keep it the same between renders. */
   onPage: (page: number, pages: number) => void
@@ -57,13 +52,12 @@ export const PdfReader = memo(function PdfReader({ url, bytes, startPage, onPage
 }) {
   const container = useRef<HTMLDivElement>(null)
   const viewer = useRef<PDFViewer>(null)
-  // Where to open. Later changes to the page come from scrolling, not from here.
-  const [firstPage] = useState(startPage)
+  // Where to open. Later changes to the page come from scrolling, not from here. Trying again changes it.
+  const [opening, setOpening] = useState({ page: startPage })
   const [page, setPage] = useState(startPage)
   const [pages, setPages] = useState(0)
   const [percent, setPercent] = useState(100)
   const [problem, setProblem] = useState<string>()
-  const [attempt, setAttempt] = useState(0)
   // Whether the page follows the width of the reader. Zooming turns that off.
   const fitted = useRef(true)
   const full = useRef(fullScreen)
@@ -74,17 +68,25 @@ export const PdfReader = memo(function PdfReader({ url, bytes, startPage, onPage
     const { signal } = leaving
     let close = () => {}
 
+    const failed = (error: unknown) => {
+      if (signal.aborted) return
+      console.error(error)
+      setProblem(pdfProblem(error))
+    }
+
     const open = async () => {
-      const { pdfjs, viewer: web, ExtraFiles } = await loadPdfEngine()
+      const parts = pdfParts(source, signal)
+      const [{ pdfjs, viewer: web, ExtraFiles }] = await Promise.all([loadPdfEngine(), parts.ready])
       if (signal.aborted) return
 
+      const range = new pdfjs.PDFDataRangeTransport(parts.bytes, null)
+      range.requestDataRange = (from, to) => {
+        parts.read(from, to).then((part) => { if (!signal.aborted) range.onDataRange(from, part) }).catch(failed)
+      }
       const loading = pdfjs.getDocument({
-        url,
-        // Asking for JSON makes the app answer with an error once the log-in has run out, not with the log-in page.
-        httpHeaders: { Accept: "application/json" },
-        disableStream: bytes > BIG,
-        // Only about preparing pages, while the file itself is streaming in.
-        disableAutoFetch: bytes > LONG,
+        range,
+        disableStream: true,
+        disableAutoFetch: parts.bytes > LONG,
         rangeChunkSize: PART,
         // Lets the graphics chip draw. Without it each page takes more than twice as long to show.
         enableHWA: true,
@@ -116,7 +118,7 @@ export const PdfReader = memo(function PdfReader({ url, bytes, startPage, onPage
 
       eventBus.on("pagesinit", () => {
         fit(shown, full.current)
-        shown.currentPageNumber = Math.min(firstPage, pdf.numPages)
+        shown.currentPageNumber = Math.min(opening.page, pdf.numPages)
         viewer.current = shown
         setPages(pdf.numPages)
         setPage(shown.currentPageNumber)
@@ -141,14 +143,10 @@ export const PdfReader = memo(function PdfReader({ url, bytes, startPage, onPage
         box.addEventListener(event, () => { reading = true }, { once: true, passive: true, signal })
       }
       await shown.pagesPromise
-      if (!signal.aborted && !reading && !shown.hasEqualPageSizes) shown.currentPageNumber = Math.min(firstPage, pdf.numPages)
+      if (!signal.aborted && !reading && !shown.hasEqualPageSizes) shown.currentPageNumber = Math.min(opening.page, pdf.numPages)
     }
 
-    open().catch((error) => {
-      if (signal.aborted) return
-      console.error(error)
-      setProblem(pdfProblem(error))
-    })
+    open().catch(failed)
 
     // Pinching on a trackpad zooms the PDF and not the whole page.
     box.addEventListener("wheel", (e) => {
@@ -169,7 +167,7 @@ export const PdfReader = memo(function PdfReader({ url, bytes, startPage, onPage
       resized.disconnect()
       close()
     }
-  }, [url, bytes, firstPage, onPage, attempt])
+  }, [source, opening, onPage])
 
   // Going in or out of full screen fits the page again.
   useEffect(() => {
@@ -205,7 +203,7 @@ export const PdfReader = memo(function PdfReader({ url, bytes, startPage, onPage
         <div role="alert" className={`absolute top-1/4 left-1/2 w-80 max-w-[90%] -translate-x-1/2 p-6 text-center ${GLASS}`}>
           <AlertCircle className="mx-auto size-6 text-red-300" />
           <p className="mt-3 text-sm">{problem}</p>
-          <button type="button" onClick={() => { setProblem(undefined); setAttempt((n) => n + 1) }}
+          <button type="button" onClick={() => { setProblem(undefined); setPages(0); setOpening({ page }) }}
             className="mt-4 rounded-xl bg-snow px-4 py-2 text-sm font-semibold text-room transition hover:bg-glow">
             Try again
           </button>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { Head, Link, router, usePage } from "@inertiajs/react"
 import { AlertCircle, ArrowLeft, Coffee, Files } from "lucide-react"
 import { BreakScreen } from "@/components/BreakScreen"
@@ -25,14 +25,23 @@ export default function Room({ reading, files, uploads_left, bytes_used, bytes_l
   const userId = usePage<SharedProps>().props.current_user!.id
   const [{ scene, picture }, setLook] = useState(() => savedScene(userId))
   const [pictureProblem, setPictureProblem] = useState<string>()
-  const { onPage, notSaved } = useSavedPage(reading?.id)
+  /** The page on screen, once the PDF is open. */
+  const seen = useRef<Seen>(null)
+  const { added, add } = useAddedPdf(reading, seen)
+  const { onPage, notSaved } = useSavedPage(reading, added !== undefined, seen)
+  const open = reading !== null || added !== undefined
+  const title = reading?.title ?? added?.file.name.replace(/\.pdf$/i, "")
+  // Straight from their computer if they've just added it, so nothing has to be downloaded.
+  const { id, bytes } = reading ?? {}
+  const kept = useMemo(() => id && bytes ? { url: `/room/${id}/file`, bytes } : undefined, [id, bytes])
+  const source = added?.file ?? kept
 
   const focus = useFocusTimer(chime)
   useEffect(() => focus.running ? wakeSoundOnTouch() : undefined, [focus.running])
   const resting = focus.phase !== "focus"
   const { fullScreen, setFullScreen, breakScreen, setBreakScreen } = useFullScreen(resting && focus.running)
   // The list of PDFs is never full screen.
-  const onlyPdf = fullScreen && reading !== null
+  const onlyPdf = fullScreen && open
   // While the break runs, and once it's over until they start to focus again.
   const onBreak = breakScreen && resting === focus.running
   // The timer was changed in another tab, so this break is done here too.
@@ -63,15 +72,15 @@ export default function Room({ reading, files, uploads_left, bytes_used, bytes_l
 
   return (
     <div className="study-room fixed inset-0 flex flex-col overflow-hidden bg-room">
-      <Head title={news ?? reading?.title ?? "Study room"} />
+      <Head title={news ?? title ?? "Study room"} />
       {(!onlyPdf || onBreak) && <Scene scene={scene} picture={picture} />}
 
       {/* Hidden, not removed, so going full screen doesn't stop the sound. */}
       <header className={`relative z-20 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 p-3 ${onlyPdf ? "hidden" : "grid"} ${away}`}>
         <div className={`flex min-w-0 items-center gap-1 justify-self-start p-1 ${GLASS}`}>
           <Link href="/" aria-label="Back to dashboard" title="Back to dashboard" className={linkClass}><ArrowLeft className="size-4" /></Link>
-          <p className="truncate px-1 text-sm font-semibold max-md:hidden">{reading?.title ?? "Study room"}</p>
-          {reading && <Link href="/room" preserveState aria-label="Other PDFs" title="Other PDFs" className={linkClass}><Files className="size-4" /></Link>}
+          <p className="truncate px-1 text-sm font-semibold max-md:hidden">{title ?? "Study room"}</p>
+          {open && <Link href="/room" preserveState aria-label="Other PDFs" title="Other PDFs" className={linkClass}><Files className="size-4" /></Link>}
         </div>
         <TimerPill timer={timer} />
         <div className={`flex items-center gap-1 justify-self-end p-1 sm:relative ${GLASS}`}>
@@ -87,13 +96,14 @@ export default function Room({ reading, files, uploads_left, bytes_used, bytes_l
       )}
 
       <main className={`relative min-h-0 flex-1 ${away}`}>
-        {reading
-          ? <PdfReader key={reading.id} url={`/room/${reading.id}/file`} bytes={reading.bytes} startPage={reading.last_page} onPage={onPage}
+        {source
+          ? <PdfReader key={added?.key ?? id} source={source} startPage={reading?.last_page ?? 1} onPage={onPage}
               fullScreen={fullScreen} onFullScreen={setFullScreen} extra={onlyPdf && (timer.running || resting) ? <BarTimer time={time} onBreak={timer.running ? undefined : timer.start} /> : undefined} />
-          : <RoomFiles files={files} uploadsLeft={uploads_left} bytesUsed={bytes_used} bytesLimit={bytes_limit} />}
+          : <RoomFiles files={files} uploadsLeft={uploads_left} bytesUsed={bytes_used} bytesLimit={bytes_limit} onAdd={add} />}
+        {added && added.state !== "kept" && <Sending added={added} onRetry={() => add(added.file)} />}
       </main>
 
-      {onBreak && <BreakScreen timer={timer} scene={scene} reading={reading !== null} onFocus={timer.start} onLeave={() => setBreakScreen(false)} />}
+      {onBreak && <BreakScreen timer={timer} scene={scene} reading={open} onFocus={timer.start} onLeave={() => setBreakScreen(false)} />}
     </div>
   )
 }
@@ -106,6 +116,26 @@ function BarTimer({ time, onBreak }: { time: string; onBreak?: () => void }) {
       className="mr-2 flex h-9 shrink-0 items-center gap-2 rounded-xl bg-glow px-3 text-sm font-semibold whitespace-nowrap text-room transition hover:bg-snow">
       <Coffee className="size-4" /> <span className="max-sm:hidden">Start break</span>
     </button>
+  )
+}
+
+/** Above the page bar while a new PDF is on its way to the app. */
+function Sending({ added: { state, percent }, onRetry }: { added: Added; onRetry: () => void }) {
+  const failed = state === "failed"
+  return (
+    <div role={failed ? "alert" : undefined} className={`absolute bottom-18 left-1/2 z-10 w-max max-w-[92%] -translate-x-1/2 px-4 py-2 text-center text-sm ${GLASS}`}>
+      {failed ? (
+        <>
+          Your PDF wasn't saved. Check your connection.{" "}
+          <button type="button" onClick={onRetry} className="font-semibold text-glow underline underline-offset-2">Try again</button>
+        </>
+      ) : (
+        <>
+          <span className="font-semibold tabular-nums">{percent < 100 ? `Saving ${Math.floor(percent)}%` : "Almost saved"}</span>
+          <span className="text-snow/70"> · <span className="max-sm:hidden">You can read now. </span>Keep this page open.</span>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -155,14 +185,84 @@ function useFullScreen(startOnBreak: boolean) {
   return { fullScreen, setFullScreen, breakScreen, setBreakScreen }
 }
 
+type Seen = { page: number; pages: number } | null
+
+/** A PDF they've just picked. It opens from their computer straight away and is sent to the app while they read. */
+type Added = { key: string; file: File; percent: number; state: "sending" | "failed" | "kept"; readingId?: number }
+
+let opened = 0
+// A new key opens the PDF again.
+const newKey = () => `added-${++opened}`
+
+function useAddedPdf(reading: Reading | null, seen: RefObject<Seen>) {
+  const [added, setAdded] = useState<Added>()
+  const waiting = added !== undefined && added.state !== "kept"
+  const unsent = waiting && (added.state === "failed" || added.percent < 100)
+
+  const send = (file: File) => {
+    // Trying again leaves the PDF open where it is.
+    const again = waiting && added.file === file
+    if (!again) seen.current = null
+    setAdded({ key: again ? added.key : newKey(), file, percent: 0, state: "sending" })
+
+    router.post("/room", { file }, {
+      forceFormData: true,
+      // Keeps the timer, the sound and the open PDF as they are.
+      preserveState: true,
+      showProgress: false,
+      onProgress: (progress) => setAdded((now) => now && { ...now, percent: progress?.percentage ?? 0 }),
+      onSuccess: ({ props }) => {
+        const kept = props.reading as Reading | null
+        if (!kept) return
+        // They'd added this one before. It starts again where they left off, unless they've already read on.
+        const moveOn = kept.last_page > 1 && (seen.current?.page ?? 1) === 1
+        const key = moveOn ? newKey() : undefined
+        setAdded((now) => now && { ...now, state: "kept", readingId: kept.id, key: key ?? now.key })
+      },
+      // The list says what's wrong with it.
+      onError: () => setAdded(undefined),
+      // Shown beside the PDF instead, so they don't lose their place.
+      onHttpException: () => false,
+      onNetworkError: () => false,
+      onFinish: ({ cancelled, interrupted }) => setAdded((now) => {
+        if (now?.state !== "sending") return now
+        return cancelled || interrupted ? undefined : { ...now, state: "failed" }
+      }),
+    })
+  }
+
+  // Going somewhere else stops the upload, so ask first.
+  useEffect(() => {
+    if (!waiting) return
+    return router.on("before", ({ detail: { visit } }) => {
+      if (visit.method === "post") return
+      if (!confirm("Your PDF isn't saved yet. If you leave now, you'll have to add it again. Leave anyway?")) return false
+      setAdded(undefined)
+    })
+  }, [waiting])
+  useEffect(() => {
+    if (!unsent) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [unsent])
+
+  // Once it's kept it's one of their PDFs, so it's only used while that one is open.
+  return { added: added && (waiting || added.readingId === reading?.id) ? added : undefined, add: send }
+}
+
 const SAVE_AFTER = 800
 
-/** Saves the page they're on once they've stopped on it for a moment. */
-function useSavedPage(readingId?: number) {
+/** Saves the page they're on once they've stopped on it for a moment. A PDF they've just added can only be saved once the app has it. */
+function useSavedPage(reading: Reading | null, justAdded: boolean, seen: RefObject<Seen>) {
   const [notSaved, setNotSaved] = useState(false)
   const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; send: () => void }>(null)
+  const id = useRef<number>(undefined)
+  const readingId = reading?.id
 
   const onPage = useCallback((page: number, pages: number) => {
+    seen.current = { page, pages }
+    const readingId = id.current
     if (!readingId) return
     if (waiting.current) clearTimeout(waiting.current.timer)
 
@@ -176,13 +276,20 @@ function useSavedPage(readingId?: number) {
       router.replaceProp("reading.last_page", page)
     }, SAVE_AFTER)
     waiting.current = { timer, send }
-  }, [readingId])
+  }, [seen])
 
-  // Leaving, or opening another PDF, saves the page straight away.
-  useEffect(() => () => {
-    if (!waiting.current) return
-    clearTimeout(waiting.current.timer)
-    waiting.current.send()
+  useEffect(() => {
+    id.current = readingId
+    // What they read while it was being sent. One they'd added before keeps its page if they haven't moved.
+    if (reading && justAdded && seen.current && (seen.current.page > 1 || reading.last_page === 1)) onPage(seen.current.page, seen.current.pages)
+
+    // Leaving, or opening another PDF, saves the page straight away.
+    return () => {
+      if (!waiting.current) return
+      clearTimeout(waiting.current.timer)
+      waiting.current.send()
+    }
+    // Only when another PDF opens, not each time its page is saved.
   }, [readingId])
 
   return { onPage, notSaved }

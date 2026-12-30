@@ -52,12 +52,11 @@ class ReadingsController < InertiaController
     blob = @reading.pdf.blob
     status, headers, body = Rack::Files.new(nil).serving(request, blob.service.path_for(blob.key))
     headers.each { |name, value| response.headers[name] = value }
-    # Tells the reader it can ask for parts. Without it, it waits for the whole file.
     response.headers["Accept-Ranges"] = "bytes"
     response.headers["Content-Type"] = "application/pdf"
     response.headers["Content-Disposition"] = "inline"
-    # The browser keeps a copy but asks each time, so it can't be opened after logging out.
-    expires_in 0, must_revalidate: true
+    # The browser keeps no copy, so it can't be opened after logging out.
+    no_store
     self.status = status
     self.response_body = body
   rescue Errno::ENOENT
